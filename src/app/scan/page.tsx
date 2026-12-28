@@ -16,11 +16,14 @@ import { PID_DEFINITIONS } from "@/lib/obd/elm327";
 
 export default function DeepScannerPage() {
   const {
+    connectionStatus,
+    connectionError,
     report,
     isScanning,
     scanStages,
     runFullScan,
     saveCurrentSnapshot,
+    connectBle,
   } = useCarBuddy();
 
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -62,7 +65,7 @@ export default function DeepScannerPage() {
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            disabled={isScanning}
+            disabled={isScanning || connectionStatus !== "connected"}
             onClick={() => void runFullScan()}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 font-semibold text-xs transition-colors"
           >
@@ -102,6 +105,22 @@ export default function DeepScannerPage() {
           </button>
         </div>
       </div>
+
+      {connectionStatus !== "connected" && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-3">
+          <span>
+            {connectionError ||
+              "Connect a real BLE 4.0+ or USB Serial ELM327 adapter to your car before running a deep ECU scan."}
+          </span>
+          <button
+            type="button"
+            onClick={() => void connectBle()}
+            className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs"
+          >
+            Connect Car (BLE)
+          </button>
+        </div>
+      )}
 
       {savedNotice && (
         <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200 flex items-center gap-2">

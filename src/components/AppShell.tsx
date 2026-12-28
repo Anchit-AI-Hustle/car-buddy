@@ -15,8 +15,6 @@ import {
   Zap,
 } from "lucide-react";
 import { useCarBuddy } from "@/context/CarBuddyContext";
-import { SIMULATOR_PRESETS } from "@/lib/obd/transports/simulatorTransport";
-import { SimulatorPresetId } from "@/lib/obd/types";
 
 const NAV_ITEMS = [
   { href: "/", label: "Command", fullLabel: "Command Center", icon: Gauge },
@@ -36,9 +34,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     protocol,
     vin,
     report,
-    simulatorPreset,
     connectBle,
-    switchSimulatorPreset,
   } = useCarBuddy();
 
   // Register offline Service Worker for basement parking usage
@@ -89,7 +85,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Car Buddy
             </div>
             <div className="text-[11px] font-mono text-slate-400">
-              OBD-II Cockpit v2.0
+              OBD-II Cockpit v2.1
             </div>
           </div>
         </div>
@@ -122,25 +118,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-800/80 space-y-2.5">
-          <div className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
-            Simulator Preset
+        <div className="p-4 border-t border-slate-800/80 space-y-1.5">
+          <div className="text-[11px] uppercase tracking-wider text-emerald-400 font-semibold">
+            Real ECU Mode Only
           </div>
-          <select
-            aria-label="Select Simulator Preset"
-            value={simulatorPreset}
-            onChange={(e) =>
-              void switchSimulatorPreset(e.target.value as SimulatorPresetId)
-            }
-            className="w-full rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
-          >
-            {SIMULATOR_PRESETS.map((preset) => (
-              <option key={preset.id} value={preset.id}>
-                {preset.label}
-              </option>
-            ))}
-          </select>
-          <div className="text-[11px] text-slate-500 font-mono truncate">
+          <div className="text-[11px] text-slate-400 leading-relaxed">
+            Live data, VIN, and fault codes are read strictly from a connected OBD-II adapter.
+          </div>
+          <div className="text-[11px] text-slate-500 font-mono truncate pt-1">
             car-buddy.anchit-tandon.com
           </div>
         </div>
@@ -159,7 +144,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {statusLabel}
               </span>
               <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono text-slate-400 bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-800">
-                VIN: <strong className="text-slate-200">{vin.vin}</strong>
+                VIN: <strong className="text-slate-200">{vin.valid ? vin.vin : "Not Read"}</strong>
               </span>
               <span className="hidden xl:inline-flex items-center text-xs font-mono text-slate-400 bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-800">
                 {protocol}

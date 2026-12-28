@@ -9,7 +9,6 @@ import {
   Cpu,
   Flame,
   Gauge,
-  Play,
   ScanSearch,
   ShieldCheck,
   Thermometer,
@@ -23,20 +22,16 @@ import {
   getStatusBadgeClasses,
   getStatusColor,
 } from "@/components/ScoreGauge";
-import { SIMULATOR_PRESETS } from "@/lib/obd/transports/simulatorTransport";
-import { SimulatorPresetId } from "@/lib/obd/types";
 
 export default function CommandCenterPage() {
   const {
     connectionStatus,
     transportType,
     connectionError,
-    simulatorPreset,
     report,
     vehicleProfile,
     connectBle,
     connectSerial,
-    switchSimulatorPreset,
     disconnect,
   } = useCarBuddy();
 
@@ -177,7 +172,7 @@ export default function CommandCenterPage() {
                   {vehicleProfile.nickname}
                 </h1>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  {report.vin.year} {report.vin.make} ({report.vin.region})
+                  {report.vin.valid ? `${report.vin.year} ${report.vin.make} (${report.vin.region})` : `${vehicleProfile.year} ${vehicleProfile.make} ${vehicleProfile.model}`}
                 </p>
               </div>
               <Link
@@ -193,7 +188,7 @@ export default function CommandCenterPage() {
               <div className="rounded-xl bg-slate-950/70 border border-slate-800/80 p-3">
                 <div className="text-slate-500">VIN (Mode 0902)</div>
                 <div className="font-mono font-semibold text-slate-200 mt-0.5 truncate">
-                  {report.vin.vin}
+                  {report.vin.valid ? report.vin.vin : "Connect car to read"}
                 </div>
               </div>
               <div className="rounded-xl bg-slate-950/70 border border-slate-800/80 p-3">
@@ -218,12 +213,12 @@ export default function CommandCenterPage() {
           </div>
         </div>
 
-        {/* Quick Connect Switcher */}
+        {/* Real Hardware Connection Panel */}
         <div className="xl:col-span-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6 flex flex-col justify-between gap-4">
           <div>
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-100">
-                Connection & Live Simulator
+                Real OBD-II Hardware Connection
               </h2>
               {connectionStatus === "connected" && (
                 <button
@@ -236,8 +231,9 @@ export default function CommandCenterPage() {
               )}
             </div>
             <p className="text-xs text-slate-400 mt-1">
-              Connect a BLE 4.0+ adapter directly in Chrome/Edge (or Bluefy on
-              iOS), use USB Serial, or test all fault presets live.
+              Plug a BLE 4.0+ ELM327 adapter (Vgate iCar Pro BLE / Veepeak BLE)
+              into your 2016 Baleno OBD-II port, turn ignition ON, and connect.
+              Zero simulated data is ever shown.
             </p>
           </div>
 
@@ -245,59 +241,40 @@ export default function CommandCenterPage() {
             <button
               type="button"
               onClick={() => void connectBle()}
-              className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border transition-colors ${
+              className={`flex items-center justify-center gap-2 px-3 py-3 rounded-xl text-xs font-semibold border transition-colors ${
                 transportType === "ble"
                   ? "bg-emerald-500 text-slate-950 border-emerald-400"
-                  : "bg-slate-950 hover:bg-slate-800 text-slate-100 border-slate-700"
+                  : "bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border-emerald-500/40"
               }`}
             >
               <Bluetooth className="w-4 h-4" />
-              Bluetooth (BLE)
+              Connect Bluetooth (BLE)
             </button>
             <button
               type="button"
               onClick={() => void connectSerial(38400)}
-              className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border transition-colors ${
+              className={`flex items-center justify-center gap-2 px-3 py-3 rounded-xl text-xs font-semibold border transition-colors ${
                 transportType === "serial"
                   ? "bg-emerald-500 text-slate-950 border-emerald-400"
                   : "bg-slate-950 hover:bg-slate-800 text-slate-100 border-slate-700"
               }`}
             >
               <Usb className="w-4 h-4" />
-              USB Serial
+              USB Serial (38400)
             </button>
           </div>
 
-          <div className="space-y-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <Play className="w-3 h-3 text-amber-400" />
-              Live Simulator Scenarios
+          <div className="rounded-xl bg-slate-950/70 border border-slate-800/80 p-3 text-xs text-slate-400 space-y-1">
+            <div className="font-semibold text-slate-200">
+              {connectionStatus === "connected"
+                ? "Live ECU Stream Active"
+                : "Waiting for Vehicle ECU"}
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              {SIMULATOR_PRESETS.map((preset) => {
-                const active =
-                  transportType === "simulator" && simulatorPreset === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() =>
-                      void switchSimulatorPreset(preset.id as SimulatorPresetId)
-                    }
-                    className={`text-left px-3 py-2 rounded-xl border text-xs transition-colors ${
-                      active
-                        ? "bg-amber-500/15 border-amber-500/40 text-amber-200"
-                        : "bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-300"
-                    }`}
-                  >
-                    <div className="font-semibold truncate">{preset.shortLabel}</div>
-                    <div className="text-[10px] text-slate-400 font-mono">
-                      Score {preset.expectedScoreBand}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            <p className="text-[11px] leading-relaxed">
+              {connectionStatus === "connected"
+                ? "Reading verified hex frames directly from your car over ISO 15765-4 CAN."
+                : "All gauges, VIN, DTCs, and scores stay blank until a real OBD-II adapter completes handshake."}
+            </p>
           </div>
         </div>
       </div>

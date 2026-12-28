@@ -12,13 +12,13 @@ const DB_VERSION = 1;
 export const DEFAULT_VEHICLE_PROFILE: VehicleProfile = {
   id: "primary-vehicle",
   nickname: "2016 Baleno Manual",
-  vin: "MA3EJKD1S00482915",
+  vin: "",
   make: "Maruti Suzuki India",
   model: "Baleno (Manual)",
   year: "2016",
   fuelType: "Petrol",
   odometerKm: 54200,
-  registration: "UP-16-CB-2016",
+  registration: "",
 };
 
 interface CarBuddySchema {

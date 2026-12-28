@@ -525,7 +525,9 @@ export class Elm327Driver {
     }
 
     if (supported.size === 0) {
-      PID_DEFINITIONS.forEach((def) => supported.add(def.pid));
+      throw new Error(
+        "Adapter connected, but the car ECU did not reply to PID 0100. Turn ignition ON or start the engine and retry."
+      );
     }
 
     // Always allow 0142 to attempt ATRV fallback even if ECU omits 0142 from bitmap
@@ -752,11 +754,9 @@ export class Elm327Driver {
     pending: string[];
     permanent: string[];
   }> {
-    const [raw03, raw07, raw0A] = await Promise.all([
-      this.transport.sendCommand("03", 3000).catch(() => ""),
-      this.transport.sendCommand("07", 3000).catch(() => ""),
-      this.transport.sendCommand("0A", 3000).catch(() => ""),
-    ]);
+    const raw03 = await this.transport.sendCommand("03", 3500).catch(() => "");
+    const raw07 = await this.transport.sendCommand("07", 3500).catch(() => "");
+    const raw0A = await this.transport.sendCommand("0A", 3500).catch(() => "");
 
     return {
       confirmed: this.parseDtcResponse(raw03, "43"),

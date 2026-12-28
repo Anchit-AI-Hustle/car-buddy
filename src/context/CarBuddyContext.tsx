@@ -16,7 +16,7 @@ import {
   SimulatorObdTransport,
 } from "@/lib/obd/transports/simulatorTransport";
 import { ObdTransport } from "@/lib/obd/transports/baseTransport";
-import { Elm327Driver, PID_DEFINITIONS, decodeVin } from "@/lib/obd/elm327";
+import { Elm327Driver, decodeVin } from "@/lib/obd/elm327";
 import { lookupDtc } from "@/lib/obd/dtcDatabase";
 import {
   DEFAULT_MECHANICAL_CHECKS,
@@ -157,15 +157,13 @@ export function CarBuddyProvider({ children }: { children: React.ReactNode }) {
     useState<ConnectionStatus>("disconnected");
   const [transportType, setTransportType] = useState<TransportType>("offline");
   const [adapterName, setAdapterName] = useState<string>("Not Connected");
-  const [protocol, setProtocol] = useState<string>("ISO 15765-4 (CAN 11/500)");
-  const [vin, setVin] = useState<VinDecoded>(decodeVin(DEFAULT_VEHICLE_PROFILE.vin));
+  const [protocol, setProtocol] = useState<string>("Not Connected");
+  const [vin, setVin] = useState<VinDecoded>(decodeVin(""));
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [simulatorPreset, setSimulatorPreset] =
     useState<SimulatorPresetId>("healthy");
 
-  const [supportedPids, setSupportedPids] = useState<string[]>(
-    PID_DEFINITIONS.map((p) => p.pid)
-  );
+  const [supportedPids, setSupportedPids] = useState<string[]>([]);
   const [sensors, setSensors] = useState<Record<string, SensorReading>>({});
   const [dtcs, setDtcs] = useState<ActiveDtc[]>([]);
   const [readiness, setReadiness] = useState<ReadinessSummary>({
@@ -240,6 +238,8 @@ export function CarBuddyProvider({ children }: { children: React.ReactNode }) {
         if (transportRef.current && transportRef.current !== transport) {
           await transportRef.current.disconnect().catch(() => undefined);
         }
+        transportRef.current = null;
+        driverRef.current = null;
         await transport.connect();
         const driver = new Elm327Driver(transport);
         const init = await driver.initialize();
@@ -268,6 +268,18 @@ export function CarBuddyProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         const message =
           err instanceof Error ? err.message : "Failed to connect to OBD-II adapter.";
+        transportRef.current = null;
+        driverRef.current = null;
+        setTransportType("offline");
+        setAdapterName("Not Connected");
+        setProtocol("Not Connected");
+        setVin(decodeVin(""));
+        setSupportedPids([]);
+        setSensors({});
+        setDtcs([]);
+        setReadiness({ milOn: false, dtcCount: 0, compressionIgnition: false, monitors: [] });
+        setTelemetryHistory([]);
+        setScanStages(INITIAL_SCAN_STAGES);
         setConnectionError(message);
         setConnectionStatus("error");
       }
@@ -309,6 +321,15 @@ export function CarBuddyProvider({ children }: { children: React.ReactNode }) {
     setConnectionStatus("disconnected");
     setTransportType("offline");
     setAdapterName("Not Connected");
+    setProtocol("Not Connected");
+    setVin(decodeVin(""));
+    setSupportedPids([]);
+    setSensors({});
+    setDtcs([]);
+    setReadiness({ milOn: false, dtcCount: 0, compressionIgnition: false, monitors: [] });
+    setTelemetryHistory([]);
+    setScanStages(INITIAL_SCAN_STAGES);
+    setConnectionError(null);
   }, []);
 
   const switchSimulatorPreset = useCallback(
@@ -324,17 +345,7 @@ export function CarBuddyProvider({ children }: { children: React.ReactNode }) {
     [connectSimulator, refreshFullSnapshotFromDriver, transportType]
   );
 
-  // Auto-boot into Healthy Simulator on first client load so all 7 routes have live telemetry immediately
-  useEffect(() => {
-    let mounted = true;
-    if (mounted && !transportRef.current) {
-      void connectSimulator("healthy");
-    }
-    return () => {
-      mounted = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Real-hardware-only boot: stay strictly Offline until a real BLE or USB OBD-II adapter connects.
 
   // Continuous live polling loop
   useEffect(() => {
@@ -411,12 +422,15 @@ export function CarBuddyProvider({ children }: { children: React.ReactNode }) {
   );
 
   const runFullScan = useCallback(async (): Promise<DiagnosticReport | null> => {
-    if (!driverRef.current || !transportRef.current) {
-      await connectSimulator(simulatorPreset);
-    }
     const driver = driverRef.current;
     const transport = transportRef.current;
-    if (!driver || !transport) return null;
+    if (!driver || !transport || !transport.isConnected() || transport.type === "simulator") {
+      setConnectionError(
+        "No real OBD-II adapter connected. Plug a BLE 4.0+ or USB Serial ELM327 adapter into your 2016 Baleno, turn ignition ON, and click Connect Car first."
+      );
+      return null;
+    }
+    setConnectionError(null);
 
     setIsScanning(true);
     const setStage = (stageId: number, status: "active" | "done", detail?: string) => {
@@ -496,9 +510,7 @@ export function CarBuddyProvider({ children }: { children: React.ReactNode }) {
       setIsScanning(false);
     }
   }, [
-    connectSimulator,
     mechanicalChecks,
-    simulatorPreset,
     vehicleProfile.odometerKm,
     vin,
   ]);

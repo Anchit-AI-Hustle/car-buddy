@@ -111,7 +111,7 @@ export const DEFAULT_MECHANICAL_CHECKS: MechanicalCheckItem[] = [
     category: "Wheels & Tires",
     status: "good",
     intervalKm: 5000,
-    lastCheckedKm: 41200,
+    lastCheckedKm: 54200,
     lastCheckedDate: "2026-11-18",
     notes: "All 4 tires at 33 PSI, tread above 4.5 mm.",
     diyDifficulty: "DIY Easy",
@@ -123,7 +123,7 @@ export const DEFAULT_MECHANICAL_CHECKS: MechanicalCheckItem[] = [
     category: "Braking",
     status: "good",
     intervalKm: 10000,
-    lastCheckedKm: 40000,
+    lastCheckedKm: 54200,
     lastCheckedDate: "2026-10-12",
     notes: "Front pads ~7 mm remaining, no squeal.",
     diyDifficulty: "Workshop Required",
@@ -135,7 +135,7 @@ export const DEFAULT_MECHANICAL_CHECKS: MechanicalCheckItem[] = [
     category: "Fluids",
     status: "good",
     intervalKm: 10000,
-    lastCheckedKm: 39800,
+    lastCheckedKm: 54200,
     lastCheckedDate: "2026-10-05",
     notes: "Synthetic 5W-30, amber color, at full mark.",
     diyDifficulty: "DIY Easy",
@@ -147,7 +147,7 @@ export const DEFAULT_MECHANICAL_CHECKS: MechanicalCheckItem[] = [
     category: "Fluids",
     status: "good",
     intervalKm: 10000,
-    lastCheckedKm: 41000,
+    lastCheckedKm: 54200,
     lastCheckedDate: "2026-11-10",
     notes: "Level between MIN and MAX, hoses firm.",
     diyDifficulty: "DIY Easy",
@@ -159,7 +159,7 @@ export const DEFAULT_MECHANICAL_CHECKS: MechanicalCheckItem[] = [
     category: "Electrical",
     status: "good",
     intervalKm: 10000,
-    lastCheckedKm: 41000,
+    lastCheckedKm: 54200,
     lastCheckedDate: "2026-11-10",
     notes: "Clean clamps, zero white corrosion.",
     diyDifficulty: "DIY Easy",
@@ -169,11 +169,11 @@ export const DEFAULT_MECHANICAL_CHECKS: MechanicalCheckItem[] = [
     id: "air_filter",
     name: "Engine Air & Cabin Filter",
     category: "Intake & Cabin",
-    status: "watch",
+    status: "good",
     intervalKm: 10000,
-    lastCheckedKm: 34500,
+    lastCheckedKm: 54200,
     lastCheckedDate: "2026-07-20",
-    notes: "Light dust buildup; clean or replace at next service.",
+    notes: "Log your real filter inspection in Systems -> Mechanical Checklist.",
     diyDifficulty: "DIY Easy",
     estimatedCostINR: "INR 450 - 1,400",
   },
@@ -183,7 +183,7 @@ export const DEFAULT_MECHANICAL_CHECKS: MechanicalCheckItem[] = [
     category: "Visibility",
     status: "good",
     intervalKm: 10000,
-    lastCheckedKm: 41200,
+    lastCheckedKm: 54200,
     lastCheckedDate: "2026-11-18",
     notes: "Clean wipe with zero streaking.",
     diyDifficulty: "DIY Easy",
@@ -195,7 +195,7 @@ export const DEFAULT_MECHANICAL_CHECKS: MechanicalCheckItem[] = [
     category: "Chassis",
     status: "good",
     intervalKm: 15000,
-    lastCheckedKm: 39800,
+    lastCheckedKm: 54200,
     lastCheckedDate: "2026-10-05",
     notes: "No clunks over speed breakers; serpentine belt intact.",
     diyDifficulty: "Workshop Required",
@@ -637,11 +637,23 @@ export function runDiagnosticEngine(params: {
     };
   });
 
-  // Compute weighted Overall Vehicle Efficiency Score
+  const isHardwareOffline = transport === "offline" && allSensorList.length === 0;
+  if (isHardwareOffline) {
+    for (const sub of subsystems) {
+      if (sub.id !== "mechanical_wear") {
+        sub.score = 0;
+        sub.status = "Unsupported";
+        sub.summary = "Connect a real OBD-II adapter to read live ECU telemetry.";
+        sub.anomalies = [];
+      }
+    }
+  }
+
   let totalWeight = 0;
   let weightedSum = 0;
   for (const sub of subsystems) {
     if (sub.status === "Unsupported") continue;
+    if (isHardwareOffline && sub.id === "mechanical_wear") continue;
     totalWeight += sub.weight;
     weightedSum += sub.score * sub.weight;
   }
@@ -649,18 +661,19 @@ export function runDiagnosticEngine(params: {
   let overallScore =
     totalWeight > 0 ? Math.round(weightedSum / totalWeight) : 0;
 
-  // Additional global penalty for confirmed critical DTCs
-  const criticalCount = dtcs.filter(
-    (d) => d.category === "Confirmed" && d.severity === "Critical"
-  ).length;
-  overallScore = Math.max(10, Math.min(100, overallScore - criticalCount * 6));
+  if (!isHardwareOffline && totalWeight > 0) {
+    const criticalCount = dtcs.filter(
+      (d) => d.category === "Confirmed" && d.severity === "Critical"
+    ).length;
+    overallScore = Math.max(10, Math.min(100, overallScore - criticalCount * 6));
+  }
 
   repairs.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
 
   return {
     timestamp: Date.now(),
     overallScore,
-    overallStatus: scoreToStatus(overallScore),
+    overallStatus: isHardwareOffline || totalWeight === 0 ? "Unsupported" : scoreToStatus(overallScore),
     vin,
     protocol,
     adapterName,

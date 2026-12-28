@@ -87,7 +87,7 @@ export function ScoreGauge({
       </ResponsiveContainer>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
         <span className="text-4xl font-bold font-mono tabular-nums text-slate-50">
-          {score}
+          {status === "Unsupported" ? "--" : score}
         </span>
         <span className="text-[11px] uppercase tracking-wider text-slate-400 mt-0.5">
           {label}
