@@ -259,7 +259,7 @@ export const PID_DEFINITIONS: PidDefinition[] = [
     warnMin: 12.4,
     warnMax: 15.0,
     decimals: 2,
-    description: "ECU supply voltage reflecting alternator charging health while running.",
+    description: "ECU supply voltage (with automatic ELM327 ATRV pin-16 fallback).",
     parse: ([a, b]) => ((a * 256) + b) / 1000,
   },
   {
@@ -315,11 +315,54 @@ export const PID_MAP: Record<string, PidDefinition> = Object.fromEntries(
   PID_DEFINITIONS.map((def) => [def.pid, def])
 );
 
-function cleanHexString(raw: string): string {
-  return raw
+/**
+ * Reassembles single-frame and multi-frame ISO-TP CAN ELM327 responses
+ * (e.g. "014\r0: 49 02 01 ...\r1: ...\r2: ...") into a contiguous uppercase hex payload.
+ */
+export function reassembleIsoTpHex(raw: string): string {
+  const lines = raw
     .replace(/SEARCHING\.+/gi, "")
-    .replace(/[^0-9A-Fa-f]/g, "")
-    .toUpperCase();
+    .split(/[\r\n]+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const numberedFrames: Array<{ seq: number; hex: string }> = [];
+  const plainLines: string[] = [];
+
+  for (const line of lines) {
+    // Skip ISO-TP total byte length header lines like "014" or "00A"
+    if (/^[0-9A-Fa-f]{3}$/.test(line)) {
+      continue;
+    }
+
+    // Match CAN multi-frame sequence prefix like "0: 49 02 01 4D 41 33"
+    const seqMatch = /^([0-9A-Fa-f]):\s*(.+)$/.exec(line);
+    if (seqMatch) {
+      const seq = parseInt(seqMatch[1], 16);
+      const hex = seqMatch[2].replace(/[^0-9A-Fa-f]/g, "").toUpperCase();
+      numberedFrames.push({ seq, hex });
+      continue;
+    }
+
+    const cleaned = line.replace(/[^0-9A-Fa-f]/g, "").toUpperCase();
+    if (cleaned.length >= 4) {
+      // Handle raw PCI frames if adapter outputs 10 XX / 21 / 22 without "0:" prefixes
+      if (/^10[0-9A-F]{2}(43|47|4A|49)/.test(cleaned)) {
+        plainLines.push(cleaned.slice(4));
+      } else if (/^2[0-9A-F][0-9A-F]{12}$/.test(cleaned) && plainLines.length > 0) {
+        plainLines.push(cleaned.slice(2));
+      } else {
+        plainLines.push(cleaned);
+      }
+    }
+  }
+
+  if (numberedFrames.length > 0) {
+    numberedFrames.sort((a, b) => a.seq - b.seq);
+    return numberedFrames.map((f) => f.hex).join("");
+  }
+
+  return plainLines.join("");
 }
 
 function hexToBytes(hex: string): number[] {
@@ -394,7 +437,7 @@ export function decodeVin(vin: string): VinDecoded {
 
   return {
     vin: cleaned,
-    year: yearMap[yearCode] ?? "2020+",
+    year: yearMap[yearCode] ?? "2016+",
     make: wmiMakes[wmi] ?? `WMI ${wmi} Vehicle`,
     region,
     valid: true,
@@ -460,7 +503,7 @@ export class Elm327Driver {
     for (const block of blocks) {
       try {
         const raw = await this.transport.sendCommand(block.cmd);
-        const hex = cleanHexString(raw);
+        const hex = reassembleIsoTpHex(raw);
         const idx = hex.indexOf(block.header);
         if (idx === -1) break;
         const bitmapHex = hex.slice(idx + 4, idx + 12);
@@ -475,17 +518,18 @@ export class Elm327Driver {
           }
         }
 
-        // Bit 0 (LSB) indicates whether the next 0x20 block is supported
         if ((bitmap & 1) === 0) break;
       } catch {
         break;
       }
     }
 
-    // Fallback if ECU didn't respond to bitmap queries
     if (supported.size === 0) {
       PID_DEFINITIONS.forEach((def) => supported.add(def.pid));
     }
+
+    // Always allow 0142 to attempt ATRV fallback even if ECU omits 0142 from bitmap
+    supported.add("0142");
 
     this.supportedPids = supported;
     return supported;
@@ -493,20 +537,67 @@ export class Elm327Driver {
 
   public async readVin(): Promise<VinDecoded> {
     try {
-      const raw = await this.transport.sendCommand("0902", 3000);
-      const hex = cleanHexString(raw);
+      const raw = await this.transport.sendCommand("0902", 3500);
+      const hex = reassembleIsoTpHex(raw);
       const idx = hex.indexOf("4902");
       if (idx === -1) {
         return decodeVin("");
       }
-      // Skip 4902 + 1-byte message count (01)
+      // Skip 4902 + 1-byte item count (01)
       const asciiHex = hex.slice(idx + 6);
-      const bytes = hexToBytes(asciiHex).filter((b) => b >= 0x30 && b <= 0x5a);
+      const bytes = hexToBytes(asciiHex).filter(
+        (b) => (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5a)
+      );
       const vin = bytes.map((b) => String.fromCharCode(b)).join("").slice(0, 17);
       return decodeVin(vin);
     } catch {
       return decodeVin("");
     }
+  }
+
+  private async readAtrvFallback(def: PidDefinition): Promise<SensorReading> {
+    try {
+      const raw = await this.transport.sendCommand("ATRV", 2000);
+      const match = /(\d+(?:\.\d+)?)\s*V?/i.exec(raw);
+      if (match) {
+        const volts = Number(parseFloat(match[1]).toFixed(def.decimals));
+        return {
+          pid: def.pid,
+          name: `${def.name} (ATRV)`,
+          shortName: def.shortName,
+          unit: def.unit,
+          subsystem: def.subsystem,
+          supported: true,
+          rawHex: `ATRV ${volts.toFixed(1)}V`,
+          value: volts,
+          min: def.min,
+          max: def.max,
+          normalMin: def.normalMin,
+          normalMax: def.normalMax,
+          status: evaluateSensorStatus(def, volts),
+          timestamp: Date.now(),
+        };
+      }
+    } catch {
+      // Ignore fallback error
+    }
+
+    return {
+      pid: def.pid,
+      name: def.name,
+      shortName: def.shortName,
+      unit: def.unit,
+      subsystem: def.subsystem,
+      supported: false,
+      rawHex: "NO DATA",
+      value: null,
+      min: def.min,
+      max: def.max,
+      normalMin: def.normalMin,
+      normalMax: def.normalMax,
+      status: "unsupported",
+      timestamp: Date.now(),
+    };
   }
 
   public async readSensor(pid: string): Promise<SensorReading> {
@@ -515,7 +606,11 @@ export class Elm327Driver {
       throw new Error(`Unknown PID ${pid}`);
     }
 
-    if (this.supportedPids.size > 0 && !this.supportedPids.has(pid)) {
+    if (
+      pid !== "0142" &&
+      this.supportedPids.size > 0 &&
+      !this.supportedPids.has(pid)
+    ) {
       return {
         pid: def.pid,
         name: def.name,
@@ -536,10 +631,13 @@ export class Elm327Driver {
 
     try {
       const raw = await this.transport.sendCommand(def.pid);
-      const hex = cleanHexString(raw);
+      const hex = reassembleIsoTpHex(raw);
       const expectedHeader = `41${def.pid.slice(2)}`;
       const idx = hex.indexOf(expectedHeader);
       if (idx === -1) {
+        if (pid === "0142") {
+          return this.readAtrvFallback(def);
+        }
         return {
           pid: def.pid,
           name: def.name,
@@ -582,6 +680,9 @@ export class Elm327Driver {
         timestamp: Date.now(),
       };
     } catch {
+      if (pid === "0142") {
+        return this.readAtrvFallback(def);
+      }
       return {
         pid: def.pid,
         name: def.name,
@@ -611,18 +712,20 @@ export class Elm327Driver {
   }
 
   private parseDtcResponse(raw: string, responsePrefix: string): string[] {
-    const hex = cleanHexString(raw);
+    const hex = reassembleIsoTpHex(raw);
     const idx = hex.indexOf(responsePrefix);
     if (idx === -1) return [];
 
-    // Format: 43 <count_or_first_byte> <dtc1_hi><dtc1_lo>...
     let body = hex.slice(idx + 2);
     if (body.length < 4) return [];
 
-    // CAN responses include a 1-byte DTC count prefix (e.g. 43 02 01 71 03 00)
+    // ISO 15765-4 CAN includes a 1-byte DTC count prefix (e.g., 43 03 0171 0300 0420)
     const maybeCount = parseInt(body.slice(0, 2), 16);
-    if (body.length === 2 + maybeCount * 4) {
-      body = body.slice(2);
+    if (maybeCount > 0 && body.length >= 2 + maybeCount * 4) {
+      const remainingAfterCount = body.slice(2, 2 + maybeCount * 4);
+      if (remainingAfterCount.length === maybeCount * 4) {
+        body = remainingAfterCount;
+      }
     }
 
     const prefixLookup = ["P", "C", "B", "U"];
@@ -650,9 +753,9 @@ export class Elm327Driver {
     permanent: string[];
   }> {
     const [raw03, raw07, raw0A] = await Promise.all([
-      this.transport.sendCommand("03").catch(() => ""),
-      this.transport.sendCommand("07").catch(() => ""),
-      this.transport.sendCommand("0A").catch(() => ""),
+      this.transport.sendCommand("03", 3000).catch(() => ""),
+      this.transport.sendCommand("07", 3000).catch(() => ""),
+      this.transport.sendCommand("0A", 3000).catch(() => ""),
     ]);
 
     return {
@@ -665,7 +768,7 @@ export class Elm327Driver {
   public async readReadiness(): Promise<ReadinessSummary> {
     try {
       const raw = await this.transport.sendCommand("0101");
-      const hex = cleanHexString(raw);
+      const hex = reassembleIsoTpHex(raw);
       const idx = hex.indexOf("4101");
       if (idx === -1 || hex.length < idx + 12) {
         throw new Error("Invalid 0101 response");
@@ -740,7 +843,7 @@ export class Elm327Driver {
 
   public async clearDtcs(): Promise<boolean> {
     const raw = await this.transport.sendCommand("04", 3000);
-    return cleanHexString(raw).includes("44") || raw.toUpperCase().includes("OK");
+    return reassembleIsoTpHex(raw).includes("44") || raw.toUpperCase().includes("OK");
   }
 
   public async sendRaw(command: string): Promise<string> {

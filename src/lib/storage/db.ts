@@ -11,14 +11,14 @@ const DB_VERSION = 1;
 
 export const DEFAULT_VEHICLE_PROFILE: VehicleProfile = {
   id: "primary-vehicle",
-  nickname: "Primary Daily Driver",
+  nickname: "2016 Baleno Manual",
   vin: "MA3EJKD1S00482915",
   make: "Maruti Suzuki India",
-  model: "Baleno / Swift (OBD-II)",
-  year: "2025",
+  model: "Baleno (Manual)",
+  year: "2016",
   fuelType: "Petrol",
-  odometerKm: 42450,
-  registration: "UP-16-CB-2026",
+  odometerKm: 54200,
+  registration: "UP-16-CB-2016",
 };
 
 interface CarBuddySchema {
@@ -92,7 +92,6 @@ export async function loadMechanicalChecks(): Promise<MechanicalCheckItem[]> {
     await tx.done;
     return DEFAULT_MECHANICAL_CHECKS;
   }
-  // Preserve default ordering
   const map = new Map(all.map((i) => [i.id, i]));
   return DEFAULT_MECHANICAL_CHECKS.map((def) => map.get(def.id) ?? def);
 }

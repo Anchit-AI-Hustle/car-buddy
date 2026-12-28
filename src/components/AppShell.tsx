@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -40,6 +40,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     connectBle,
     switchSimulatorPreset,
   } = useCarBuddy();
+
+  // Register offline Service Worker for basement parking usage
+  useEffect(() => {
+    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    }
+  }, []);
 
   const rpm = report.sensors["010C"]?.value;
   const voltage = report.sensors["0142"]?.value;
@@ -82,7 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Car Buddy
             </div>
             <div className="text-[11px] font-mono text-slate-400">
-              OBD-II Cockpit v1.0
+              OBD-II Cockpit v2.0
             </div>
           </div>
         </div>
