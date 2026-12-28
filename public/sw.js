@@ -1,4 +1,4 @@
-const CACHE_NAME = "car-buddy-offline-v2-1";
+const CACHE_NAME = "car-buddy-offline-v2-1-1";
 const PRECACHE_URLS = [
   "/",
   "/scan/",
