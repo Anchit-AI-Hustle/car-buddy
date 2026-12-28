@@ -1,0 +1,18 @@
+{
+  "name": "Car Buddy - OBD-II Vehicle Diagnostics",
+  "short_name": "Car Buddy",
+  "description": "Zero-cost Web Bluetooth OBD-II vehicle health scanner, telemetry studio, and repair optimizer.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#020617",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
