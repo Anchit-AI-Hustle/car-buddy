@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#07111f">
+  <meta name="description" content="Car Buddy local-first OBD-II vehicle diagnostics, live telemetry studio, subsystem health scoring, and repair planning dashboard.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <title>Car Buddy | Vehicle Intelligence</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark">CB</span>
+        <div>
+          <b>CAR BUDDY</b>
+          <small>VEHICLE INTELLIGENCE</small>
+        </div>
+      </div>
+      <div class="nav-label">WORKSPACE</div>
+      <nav id="nav">
+        <a href="#/" data-route="/">▦ <span>Command</span></a>
+        <a href="#/scan" data-route="/scan">⌕ <span>Scanner</span></a>
+        <a href="#/systems" data-route="/systems">◈ <span>Systems</span></a>
+        <a href="#/repairs" data-route="/repairs">⚒ <span>Repairs</span></a>
+        <a href="#/live" data-route="/live">⌁ <span>Live</span></a>
+        <a href="#/garage" data-route="/garage">▣ <span>Garage</span></a>
+        <a href="#/setup" data-route="/setup">⚙ <span>Setup</span></a>
+      </nav>
+      <div class="sidebar-foot">
+        <span class="dot green"></span> LOCAL-FIRST (<span id="storageBadge">IndexedDB</span>)
+        <small>Your vehicle data stays on this device</small>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <span class="eyebrow">VEHICLE OPERATIONS / <span id="routeName">OVERVIEW</span></span>
+          <h1 id="pageTitle">Command Center</h1>
+        </div>
+        <div class="top-actions">
+          <span class="status-pill" id="connectionStatus"><i class="dot amber"></i> SIMULATOR</span>
+          <button class="btn btn-primary" id="quickConnect">Connect Car</button>
+        </div>
+      </header>
+
+      <section id="view"></section>
+
+      <footer>
+        CAR BUDDY v2.0
+        <span>Diagnostics are advisory only. Always verify safety-critical findings with a qualified mechanic.</span>
+      </footer>
+    </main>
+  </div>
+
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+  <div id="modalHost"></div>
+
+  <script src="/js/db.js"></script>
+  <script src="/js/diagnostics.js"></script>
+  <script src="/js/elm327.js"></script>
+  <script src="/js/charts.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
