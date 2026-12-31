@@ -1,0 +1,143 @@
+name: Phone apps
+
+on:
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/mobile.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android APK build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      version: ${{ steps.ver.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Version
+        id: ver
+        run: |
+          name=$(node -p "require('./mobile/package.json').version")
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Install Capacitor and generate Android project
+        working-directory: mobile
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+
+      - name: Add Bluetooth & Internet permissions to AndroidManifest.xml
+        run: |
+          MANIFEST="mobile/android/app/src/main/AndroidManifest.xml"
+          python3 -c '
+          p = "mobile/android/app/src/main/AndroidManifest.xml"
+          s = open(p).read()
+          perms = """
+              <uses-permission android:name="android.permission.BLUETOOTH" />
+              <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+              <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+              <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+          """
+          if "BLUETOOTH_SCAN" not in s:
+              s = s.replace("<application", perms + "\n    <application", 1)
+              open(p, "w").write(s)
+          '
+
+      - name: Build Android APK
+        working-directory: mobile/android
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/out/car-buddy.apk"
+          ls -lh "$GITHUB_WORKSPACE/out/car-buddy.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/car-buddy.apk
+          if-no-files-found: error
+
+  ios:
+    name: iOS IPA build
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Capacitor and generate iOS project
+        working-directory: mobile
+        run: |
+          npm install
+          npx cap add ios
+          npx cap sync ios
+
+      - name: Add Bluetooth usage descriptions to Info.plist
+        run: |
+          PLIST="mobile/ios/App/App/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :NSBluetoothAlwaysUsageDescription string 'Car Buddy connects to your BLE OBD-II adapter to read live car diagnostics.'" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSBluetoothPeripheralUsageDescription string 'Car Buddy connects to your BLE OBD-II adapter to read live car diagnostics.'" "$PLIST" || true
+
+      - name: Build unsigned iOS IPA
+        working-directory: mobile/ios/App
+        run: |
+          VER=$(node -p "require('../../package.json').version")
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/CarBuddy.xcarchive" archive \
+            MARKETING_VERSION="$VER" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -25
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" "$GITHUB_WORKSPACE/out"
+          cp -R "$RUNNER_TEMP/CarBuddy.xcarchive/Products/Applications/App.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/out/car-buddy-ios-unsigned.ipa" Payload)
+          ls -lh "$GITHUB_WORKSPACE/out/car-buddy-ios-unsigned.ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: out/car-buddy-ios-unsigned.ipa
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+      - name: Create GitHub Release with APK and IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ needs.android.outputs.version }}
+        run: |
+          mkdir -p files
+          find art -type f \( -name '*.apk' -o -name '*.ipa' \) -exec cp {} files/ \;
+          ls -lh files
+          TAG="mobile-v${VER}-build${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Car Buddy apps ${VER} (build ${GITHUB_RUN_NUMBER})" \
+            --notes "Native Car Buddy apps for Android (car-buddy.apk) and iOS (car-buddy-ios-unsigned.ipa). Wraps https://car-buddy.anchit-tandon.com/ so every web update reaches phones immediately."

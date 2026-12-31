@@ -1,0 +1,28 @@
+{
+  "appId": "com.anchittandon.carbuddy",
+  "appName": "Car Buddy",
+  "webDir": "www",
+  "backgroundColor": "#020617",
+  "appendUserAgent": "CarBuddyApp/1.0",
+  "server": {
+    "url": "https://car-buddy.anchit-tandon.com/",
+    "cleartext": false,
+    "errorPath": "index.html"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "ios": {
+    "contentInset": "automatic",
+    "scheme": "CarBuddy"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1000,
+      "launchAutoHide": true,
+      "backgroundColor": "#020617",
+      "showSpinner": false
+    }
+  }
+}

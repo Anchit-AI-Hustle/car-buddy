@@ -1,0 +1,18 @@
+{
+  "name": "car-buddy-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Car Buddy for Android and iOS: native Capacitor apps around the live Car Buddy OBD-II app.",
+  "scripts": {
+    "sync": "cap sync"
+  },
+  "dependencies": {
+    "@capacitor/android": "6.2.0",
+    "@capacitor/core": "6.2.0",
+    "@capacitor/ios": "6.2.0",
+    "@capacitor/splash-screen": "6.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "6.2.0"
+  }
+}
