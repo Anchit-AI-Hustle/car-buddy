@@ -256,7 +256,7 @@ export class BleObdTransport implements ObdTransport {
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       if (isIos) {
         throw new Error(
-          "Apple WebKit blocks Bluetooth in Chrome & Safari on iOS. Open /get to install Bluefy (free iOS BLE browser) or connect via Wi-Fi OBD Bridge."
+          "Safari & Chrome on iOS block browser Bluetooth (Apple WebKit limit). Connect via Wi-Fi OBD-II Bridge or install the native Car Buddy iOS app on /get."
         );
       }
       throw new Error(

@@ -111,11 +111,29 @@ export default function CommandCenterPage() {
     <div className="space-y-6">
       {/* Connection Error Banner */}
       {connectionError && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200 flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-          <div>
-            <div className="font-semibold text-rose-100">Connection Notice</div>
-            <p className="text-xs mt-0.5 text-rose-200/90">{connectionError}</p>
+        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+            <div>
+              <div className="font-semibold text-rose-100">Connection Notice</div>
+              <p className="text-xs mt-0.5 text-rose-200/90 leading-relaxed">
+                {connectionError}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0 pl-8 sm:pl-0">
+            <Link
+              href="/setup"
+              className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs"
+            >
+              Wi-Fi OBD / Setup
+            </Link>
+            <Link
+              href="/get"
+              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-100 border border-slate-700 font-semibold text-xs"
+            >
+              Get iOS / Android App
+            </Link>
           </div>
         </div>
       )}
