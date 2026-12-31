@@ -9,8 +9,12 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { BleObdTransport } from "@/lib/obd/transports/bleTransport";
+import {
+  BleConnectOptions,
+  BleObdTransport,
+} from "@/lib/obd/transports/bleTransport";
 import { SerialObdTransport } from "@/lib/obd/transports/serialTransport";
+import { WifiObdTransport } from "@/lib/obd/transports/wifiTransport";
 import {
   SIMULATOR_PRESETS,
   SimulatorObdTransport,
@@ -83,8 +87,9 @@ interface CarBuddyContextValue {
   tripLogCount: number;
   startTripRecording: () => void;
   stopAndExportTripCsv: () => void;
-  connectBle: () => Promise<void>;
+  connectBle: (options?: BleConnectOptions) => Promise<void>;
   connectSerial: (baudRate?: 38400 | 115200) => Promise<void>;
+  connectWifi: (endpointUrl?: string) => Promise<void>;
   connectSimulator: (preset?: SimulatorPresetId) => Promise<void>;
   disconnect: () => Promise<void>;
   switchSimulatorPreset: (preset: SimulatorPresetId) => Promise<void>;
@@ -287,15 +292,26 @@ export function CarBuddyProvider({ children }: { children: React.ReactNode }) {
     [refreshFullSnapshotFromDriver]
   );
 
-  const connectBle = useCallback(async () => {
-    const ble = new BleObdTransport();
-    await attachTransport(ble);
-  }, [attachTransport]);
+  const connectBle = useCallback(
+    async (options?: BleConnectOptions) => {
+      const ble = new BleObdTransport(options);
+      await attachTransport(ble);
+    },
+    [attachTransport]
+  );
 
   const connectSerial = useCallback(
     async (baudRate: 38400 | 115200 = 38400) => {
       const serial = new SerialObdTransport(baudRate);
       await attachTransport(serial);
+    },
+    [attachTransport]
+  );
+
+  const connectWifi = useCallback(
+    async (endpointUrl = "http://192.168.0.10:35000") => {
+      const wifi = new WifiObdTransport(endpointUrl);
+      await attachTransport(wifi);
     },
     [attachTransport]
   );
@@ -703,6 +719,7 @@ export function CarBuddyProvider({ children }: { children: React.ReactNode }) {
       stopAndExportTripCsv,
       connectBle,
       connectSerial,
+      connectWifi,
       connectSimulator,
       disconnect,
       switchSimulatorPreset,
@@ -740,6 +757,7 @@ export function CarBuddyProvider({ children }: { children: React.ReactNode }) {
       stopAndExportTripCsv,
       connectBle,
       connectSerial,
+      connectWifi,
       connectSimulator,
       disconnect,
       switchSimulatorPreset,

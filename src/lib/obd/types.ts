@@ -1,4 +1,4 @@
-export type TransportType = "ble" | "serial" | "simulator" | "offline";
+export type TransportType = "ble" | "serial" | "wifi" | "simulator" | "offline";
 
 export type ConnectionStatus =
   | "disconnected"

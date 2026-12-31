@@ -2,9 +2,14 @@ import { ObdTransport } from "./baseTransport";
 
 interface BleProfile {
   serviceUuid: string;
-  txUuid: string;
-  rxUuid: string;
+  txUuid?: string;
+  rxUuid?: string;
   label: string;
+}
+
+export interface BleConnectOptions {
+  mode?: "all" | "name_filter";
+  namePrefix?: string;
 }
 
 const BLE_PROFILES: BleProfile[] = [
@@ -32,26 +37,85 @@ const BLE_PROFILES: BleProfile[] = [
     rxUuid: "bef8d6c9-9c21-4c9e-b632-bd58c1009f9f",
     label: "Vgate vLinker / Custom UART",
   },
+  {
+    serviceUuid: "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
+    txUuid: "6e400002-b5a3-f393-e0a9-e50e24dcca9e",
+    rxUuid: "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+    label: "Nordic UART (OBDLink / ESP32)",
+  },
+  {
+    serviceUuid: "49535343-fe7d-4ae5-8fa9-9fafd205e455",
+    txUuid: "49535343-8841-43f4-a8d4-ecbe34729bb3",
+    rxUuid: "49535343-1e4d-4bd9-ba61-23c647249616",
+    label: "ISSC / Microchip Transparent UART",
+  },
+  {
+    serviceUuid: "0000fefb-0000-1000-8000-00805f9b34fb",
+    label: "Telit / Stollmann BLE UART",
+  },
+  {
+    serviceUuid: "0000ffb0-0000-1000-8000-00805f9b34fb",
+    label: "Generic BLE Serial FFB0",
+  },
+  {
+    serviceUuid: "0000ffa0-0000-1000-8000-00805f9b34fb",
+    label: "Generic BLE Serial FFA0",
+  },
+  {
+    serviceUuid: "0000ff00-0000-1000-8000-00805f9b34fb",
+    label: "Generic BLE Serial FF00",
+  },
+  {
+    serviceUuid: "0000ae00-0000-1000-8000-00805f9b34fb",
+    label: "Custom BLE UART AE00",
+  },
+  {
+    serviceUuid: "0000abf0-0000-1000-8000-00805f9b34fb",
+    label: "Custom BLE UART ABF0",
+  },
+];
+
+// Common adapter + user car Bluetooth prefixes (explicitly includes "my car" variants)
+const KNOWN_NAME_PREFIXES = [
+  "my car",
+  "My Car",
+  "MY CAR",
+  "MY_CAR",
+  "MyCar",
+  "Car",
+  "CAR",
+  "OBD",
+  "ELM",
+  "V-LINK",
+  "Vgate",
+  "IOS-Vlink",
+  "VEEPEAK",
+  "Veepeak",
+  "iCar",
+  "vLinker",
+  "OBDLink",
+  "BLE",
 ];
 
 interface WebBluetoothCharacteristic {
   uuid: string;
   properties: {
-    write: boolean;
-    writeWithoutResponse: boolean;
-    notify: boolean;
-    indicate: boolean;
+    write?: boolean;
+    writeWithoutResponse?: boolean;
+    notify?: boolean;
+    indicate?: boolean;
   };
   value?: DataView;
   startNotifications(): Promise<WebBluetoothCharacteristic>;
   stopNotifications(): Promise<WebBluetoothCharacteristic>;
-  writeValue(value: BufferSource): Promise<void>;
-  writeValueWithoutResponse?(value: BufferSource): Promise<void>;
+  writeValue(value: Uint8Array): Promise<void>;
+  writeValueWithoutResponse?(value: Uint8Array): Promise<void>;
   addEventListener(type: string, listener: (event: Event) => void): void;
   removeEventListener(type: string, listener: (event: Event) => void): void;
 }
 
 interface WebBluetoothService {
+  uuid?: string;
   getCharacteristic(uuid: string): Promise<WebBluetoothCharacteristic>;
   getCharacteristics(): Promise<WebBluetoothCharacteristic[]>;
 }
@@ -61,6 +125,7 @@ interface WebBluetoothGattServer {
   connect(): Promise<WebBluetoothGattServer>;
   disconnect(): void;
   getPrimaryService(uuid: string): Promise<WebBluetoothService>;
+  getPrimaryServices?(): Promise<WebBluetoothService[]>;
 }
 
 interface WebBluetoothDevice {
@@ -100,8 +165,13 @@ export class BleObdTransport implements ObdTransport {
   private disconnectListeners = new Set<() => void>();
   private reconnecting = false;
   private manualDisconnect = false;
+  private readonly options: BleConnectOptions;
   private readonly encoder = new TextEncoder();
   private readonly decoder = new TextDecoder("utf-8");
+
+  public constructor(options: BleConnectOptions = {}) {
+    this.options = options;
+  }
 
   public get name(): string {
     return this.adapterLabel;
@@ -180,18 +250,52 @@ export class BleObdTransport implements ObdTransport {
   public async connect(): Promise<void> {
     const nav = navigator as WebBluetoothNavigator;
     if (!nav.bluetooth) {
+      const ua = navigator.userAgent || "";
+      const isIos =
+        /iPad|iPhone|iPod/.test(ua) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      if (isIos) {
+        throw new Error(
+          "Apple WebKit blocks Bluetooth in Chrome & Safari on iOS. Open /get to install Bluefy (free iOS BLE browser) or connect via Wi-Fi OBD Bridge."
+        );
+      }
       throw new Error(
-        "Web Bluetooth is not supported in this browser. Use Chrome or Edge on desktop/Android, or Bluefy on iOS."
+        "Web Bluetooth is not available in this browser. Open /get for compatible iOS, Android, and desktop apps, or use Chrome/Edge."
       );
     }
 
     this.manualDisconnect = false;
     const optionalServices = BLE_PROFILES.map((p) => p.serviceUuid);
 
-    const device = await nav.bluetooth.requestDevice({
-      acceptAllDevices: true,
-      optionalServices,
-    });
+    let device: WebBluetoothDevice;
+    if (this.options.mode === "name_filter") {
+      const customPrefix = this.options.namePrefix?.trim();
+      const prefixes = customPrefix
+        ? Array.from(
+            new Set([
+              customPrefix,
+              customPrefix.toLowerCase(),
+              customPrefix.toUpperCase(),
+              ...KNOWN_NAME_PREFIXES,
+            ])
+          )
+        : KNOWN_NAME_PREFIXES;
+
+      const filters: Array<{ namePrefix?: string; services?: string[] }> = [
+        ...prefixes.map((namePrefix) => ({ namePrefix })),
+        ...BLE_PROFILES.slice(0, 6).map((p) => ({ services: [p.serviceUuid] })),
+      ];
+
+      device = await nav.bluetooth.requestDevice({
+        filters,
+        optionalServices,
+      });
+    } else {
+      device = await nav.bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices,
+      });
+    }
 
     if (!device.gatt) {
       throw new Error("Selected Bluetooth device does not expose a GATT server.");
@@ -205,49 +309,86 @@ export class BleObdTransport implements ObdTransport {
     await this.bindCharacteristics(this.server);
   }
 
+  private async tryBindService(
+    service: WebBluetoothService,
+    txUuid?: string,
+    rxUuid?: string
+  ): Promise<boolean> {
+    let tx: WebBluetoothCharacteristic | null = null;
+    let rx: WebBluetoothCharacteristic | null = null;
+
+    if (txUuid && rxUuid) {
+      try {
+        tx = await service.getCharacteristic(txUuid);
+        rx = txUuid === rxUuid ? tx : await service.getCharacteristic(rxUuid);
+      } catch {
+        tx = null;
+        rx = null;
+      }
+    }
+
+    if (!tx || !rx) {
+      const allChars = await service.getCharacteristics();
+      for (const ch of allChars) {
+        if (!tx && (ch.properties.write || ch.properties.writeWithoutResponse)) {
+          tx = ch;
+        }
+        if (!rx && (ch.properties.notify || ch.properties.indicate)) {
+          rx = ch;
+        }
+      }
+    }
+
+    if (tx && rx) {
+      this.txChar = tx;
+      this.rxChar = rx;
+      this.rxBuffer = "";
+      await this.rxChar.startNotifications();
+      this.rxChar.addEventListener(
+        "characteristicvaluechanged",
+        this.handleNotification
+      );
+      return true;
+    }
+
+    return false;
+  }
+
   private async bindCharacteristics(server: WebBluetoothGattServer): Promise<void> {
+    // 1. Try all 12 known OBD-II / BLE UART profiles first
     for (const profile of BLE_PROFILES) {
       try {
         const service = await server.getPrimaryService(profile.serviceUuid);
-        let tx: WebBluetoothCharacteristic | null = null;
-        let rx: WebBluetoothCharacteristic | null = null;
-
-        try {
-          tx = await service.getCharacteristic(profile.txUuid);
-          rx =
-            profile.txUuid === profile.rxUuid
-              ? tx
-              : await service.getCharacteristic(profile.rxUuid);
-        } catch {
-          const allChars = await service.getCharacteristics();
-          for (const ch of allChars) {
-            if (!tx && (ch.properties.write || ch.properties.writeWithoutResponse)) {
-              tx = ch;
-            }
-            if (!rx && (ch.properties.notify || ch.properties.indicate)) {
-              rx = ch;
-            }
-          }
-        }
-
-        if (tx && rx) {
-          this.txChar = tx;
-          this.rxChar = rx;
-          this.rxBuffer = "";
-          await this.rxChar.startNotifications();
-          this.rxChar.addEventListener(
-            "characteristicvaluechanged",
-            this.handleNotification
-          );
-          return;
-        }
+        const bound = await this.tryBindService(
+          service,
+          profile.txUuid,
+          profile.rxUuid
+        );
+        if (bound) return;
       } catch {
         // Try next known GATT profile
       }
     }
 
+    // 2. Dynamic fallback: inspect every exposed primary service for any write + notify UART pair
+    if (server.getPrimaryServices) {
+      try {
+        const allServices = await server.getPrimaryServices();
+        for (const svc of allServices) {
+          try {
+            const bound = await this.tryBindService(svc);
+            if (bound) return;
+          } catch {
+            // Skip non-UART services (e.g. Generic Access / Battery)
+          }
+        }
+      } catch {
+        // getPrimaryServices restricted on some browsers
+      }
+    }
+
     throw new Error(
-      "Connected to Bluetooth device, but no compatible ELM327 GATT UART service (FFF0, FFE0, 18F0, or vLinker) was found."
+      `Connected to "${this.adapterLabel}", but it does not expose an ELM327 OBD-II GATT UART service. Note: Your car's built-in stereo/hands-free Bluetooth (often named "my car") only handles calls/audio, not ECU diagnostics. Plug a BLE 4.0+ ELM327 adapter into the 16-pin OBD-II port, disconnect it from Phone Bluetooth Settings, and pair it inside Car Buddy.`
     );
   }
 
@@ -316,11 +457,16 @@ export class BleObdTransport implements ObdTransport {
       this.activeRequest = { resolve, reject, timer };
     });
 
+    // Resilient write for both Android Chrome and iOS Bluefy/WebBLE
     if (
       this.txChar.properties.writeWithoutResponse &&
       this.txChar.writeValueWithoutResponse
     ) {
-      await this.txChar.writeValueWithoutResponse(payload);
+      try {
+        await this.txChar.writeValueWithoutResponse(payload);
+      } catch {
+        await this.txChar.writeValue(payload);
+      }
     } else {
       await this.txChar.writeValue(payload);
     }

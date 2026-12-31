@@ -74,6 +74,7 @@ export default function SetupPage() {
     clearAtLogs,
     connectBle,
     connectSerial,
+    connectWifi,
     transportType,
     adapterName,
   } = useCarBuddy();
@@ -87,6 +88,8 @@ export default function SetupPage() {
   });
 
   const [commandInput, setCommandInput] = useState("");
+  const [customBleName, setCustomBleName] = useState("my car");
+  const [wifiEndpoint, setWifiEndpoint] = useState("http://192.168.0.10:35000");
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
@@ -122,22 +125,21 @@ export default function SetupPage() {
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-50 flex items-center gap-2">
             <Settings2 className="w-5 h-5 text-emerald-400" />
-            Hardware, Bluetooth & AT Diagnostics Console
+            Hardware, Bluetooth &amp; AT Diagnostics Console
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Verify browser Web Bluetooth / Web Serial support, follow the 5-step
-            OBD-II setup, or send raw ELM327 AT commands directly.
+            Verify browser Web Bluetooth / Web Serial support, pair any BLE adapter (including &ldquo;my car&rdquo;), connect via Wi-Fi OBD Bridge on iOS Chrome/Safari, or send raw ELM327 AT commands.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => void connectBle()}
+            onClick={() => void connectBle({ mode: "all" })}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs"
           >
             <Bluetooth className="w-4 h-4" />
-            Pair BLE Adapter
+            Pair Any BLE Adapter
           </button>
           <button
             type="button"
@@ -149,6 +151,69 @@ export default function SetupPage() {
           </button>
         </div>
       </div>
+
+      {/* Targeted "my car" BLE Discovery & Wi-Fi OBD Bridge (Works on iOS Chrome & Safari) */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="rounded-2xl border border-sky-500/35 bg-sky-950/15 p-5 space-y-3">
+          <h2 className="text-sm font-semibold text-sky-200 flex items-center gap-2">
+            <Bluetooth className="w-4 h-4 text-sky-400" />
+            Filtered Bluetooth Scan (e.g. &ldquo;my car&rdquo;)
+          </h2>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            If your adapter isn&apos;t showing in Universal Scan, first <strong>disconnect it in your phone&apos;s System Bluetooth Settings</strong> (paired BLE devices stop advertising), then scan by name prefix:
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="text"
+              value={customBleName}
+              onChange={(e) => setCustomBleName(e.target.value)}
+              placeholder="Device name prefix (e.g. my car)"
+              className="flex-1 min-w-[160px] rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-slate-100"
+            />
+            <button
+              type="button"
+              onClick={() =>
+                void connectBle({
+                  mode: "name_filter",
+                  namePrefix: customBleName,
+                })
+              }
+              className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs"
+            >
+              Scan for &ldquo;{customBleName || "my car"}&rdquo;
+            </button>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-emerald-500/30 bg-slate-900/60 p-5 space-y-3">
+          <h2 className="text-sm font-semibold text-emerald-200">
+            Wi-Fi OBD-II Bridge (Works on iOS Chrome, Safari &amp; Firefox)
+          </h2>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Using Chrome or Safari on iOS where Apple blocks Web Bluetooth? Connect via a local Wi-Fi ELM327 bridge URL, or open{" "}
+            <a href="/get/" className="text-emerald-400 underline font-semibold">
+              /get
+            </a>{" "}
+            to install the iOS Bluefy BLE app.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="text"
+              value={wifiEndpoint}
+              onChange={(e) => setWifiEndpoint(e.target.value)}
+              placeholder="http://192.168.0.10:35000"
+              className="flex-1 min-w-[180px] rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 font-mono text-xs text-slate-100"
+            />
+            <button
+              type="button"
+              onClick={() => void connectWifi(wifiEndpoint)}
+              className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs"
+            >
+              Connect Wi-Fi
+            </button>
+          </div>
+        </div>
+      </section>
 
       {/* Automatic Browser Capability Checker */}
       <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
@@ -218,21 +283,25 @@ export default function SetupPage() {
         </div>
 
         {(caps.isIos || !caps.hasBluetooth) && (
-          <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-200 space-y-1">
-            <div className="font-semibold text-amber-100">
-              iPhone / iPad (iOS) & Safari Guidance
+          <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="font-semibold text-amber-100">
+                iPhone / iPad (Chrome &amp; Safari on iOS) Guidance
+              </div>
+              <p>
+                Apple WebKit disables Web Bluetooth in both Safari and Chrome on iOS. Open{" "}
+                <a href="/get/" className="underline text-emerald-300 font-semibold">
+                  /get
+                </a>{" "}
+                to launch Car Buddy inside the free <strong>Bluefy</strong> iOS BLE app, install the iOS/Android app, or use the Wi-Fi OBD Bridge above.
+              </p>
             </div>
-            <p>
-              Apple WebKit blocks Web Bluetooth inside Safari and Chrome on iOS.
-              To connect your BLE OBD-II adapter on iPhone with zero extra setup,
-              open{" "}
-              <span className="font-mono text-amber-100">
-                https://car-buddy.anchit-tandon.com
-              </span>{" "}
-              inside the free <strong>Bluefy</strong> or <strong>WebBLE</strong>{" "}
-              browser from the App Store. On macOS or Android, use Chrome, Edge,
-              or Brave directly.
-            </p>
+            <a
+              href="/get/"
+              className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shrink-0 text-center"
+            >
+              Open /get App Hub
+            </a>
           </div>
         )}
       </section>

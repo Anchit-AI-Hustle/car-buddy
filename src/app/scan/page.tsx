@@ -107,34 +107,44 @@ export default function DeepScannerPage() {
       </div>
 
       {connectionStatus !== "connected" && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-3">
-          <span>
-            {connectionError ||
-              "Connect a real BLE 4.0+ or USB Serial ELM327 adapter to your car before running a deep ECU scan."}
-          </span>
-          <button
-            type="button"
-            onClick={() => void connectBle()}
-            className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs"
-          >
-            Connect Car (BLE)
-          </button>
-        </div>
-      )}
-
-      {connectionStatus !== "connected" && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-3">
-          <span>
-            {connectionError ||
-              "Connect a real BLE 4.0+ or USB Serial ELM327 adapter to your car before running a deep ECU scan."}
-          </span>
-          <button
-            type="button"
-            onClick={() => void connectBle()}
-            className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs"
-          >
-            Connect Car (BLE)
-          </button>
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3.5 text-xs text-amber-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="font-semibold text-amber-100">
+              {connectionError ||
+                "Connect a BLE 4.0+ ELM327 adapter, USB Serial cable, or Wi-Fi OBD Bridge before running a deep ECU scan."}
+            </div>
+            <div className="text-[11px] text-amber-200/80">
+              Not seeing &ldquo;my car&rdquo;? Disconnect it in Phone Bluetooth Settings first, or try Filtered Scan. On Chrome/Safari for iOS? Open{" "}
+              <a href="/get/" className="underline text-emerald-300 font-semibold">
+                /get
+              </a>{" "}
+              for the iOS/Android app &amp; Bluefy BLE launcher.
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void connectBle({ mode: "all" })}
+              className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs"
+            >
+              Connect Car (All BLE)
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void connectBle({ mode: "name_filter", namePrefix: "my car" })
+              }
+              className="px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-500/40 font-semibold text-xs"
+            >
+              Find &ldquo;my car&rdquo;
+            </button>
+            <a
+              href="/get/"
+              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-100 border border-slate-700 font-semibold text-xs"
+            >
+              iOS / Android App
+            </a>
+          </div>
         </div>
       )}
 

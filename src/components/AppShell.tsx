@@ -8,6 +8,7 @@ import {
   Bluetooth,
   Car,
   Cpu,
+  Download,
   Gauge,
   ScanSearch,
   Settings2,
@@ -24,6 +25,7 @@ const NAV_ITEMS = [
   { href: "/live", label: "Live", fullLabel: "Telemetry Studio", icon: Activity },
   { href: "/garage", label: "Garage", fullLabel: "Garage & History", icon: Car },
   { href: "/setup", label: "Setup", fullLabel: "Hardware & AT", icon: Settings2 },
+  { href: "/get", label: "Get App", fullLabel: "Get iOS & Android", icon: Download },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -67,6 +69,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ? "Simulator Active"
         : transportType === "ble"
         ? "BLE Connected"
+        : transportType === "wifi"
+        ? "Wi-Fi OBD Live"
         : "USB Serial"
       : connectionStatus === "connecting"
       ? "Connecting..."
@@ -85,7 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Car Buddy
             </div>
             <div className="text-[11px] font-mono text-slate-400">
-              OBD-II Cockpit v2.1
+              OBD-II Cockpit v2.2
             </div>
           </div>
         </div>
@@ -120,10 +124,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <div className="p-4 border-t border-slate-800/80 space-y-1.5">
           <div className="text-[11px] uppercase tracking-wider text-emerald-400 font-semibold">
-            Real ECU Mode Only
+            iOS, Android &amp; Desktop Ready
           </div>
           <div className="text-[11px] text-slate-400 leading-relaxed">
-            Live data, VIN, and fault codes are read strictly from a connected OBD-II adapter.
+            BLE 4.0+, USB Serial, and Wi-Fi OBD-II Bridge for all browsers.
           </div>
           <div className="text-[11px] text-slate-500 font-mono truncate pt-1">
             car-buddy.anchit-tandon.com
@@ -197,7 +201,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile Bottom Tab Bar */}
       <nav className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-800 bg-slate-950/95 backdrop-blur-md">
-        <div className="grid grid-cols-7 gap-0.5 px-1 py-1.5">
+        <div className="grid grid-cols-8 gap-0.5 px-1 py-1.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = isNavActive(item.href);
