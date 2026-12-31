@@ -89,7 +89,7 @@ export default function SetupPage() {
 
   const [commandInput, setCommandInput] = useState("");
   const [customBleName, setCustomBleName] = useState("my car");
-  const [wifiEndpoint, setWifiEndpoint] = useState("http://192.168.0.10:35000");
+  const [wifiEndpoint, setWifiEndpoint] = useState("http://127.0.0.1:8765");
   const [sending, setSending] = useState(false);
 
   useEffect(() => {

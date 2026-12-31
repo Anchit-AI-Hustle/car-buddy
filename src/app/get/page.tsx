@@ -103,9 +103,21 @@ export default function GetAppPage() {
         </p>
       </div>
 
+      {platform.isChromeOnIos && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 space-y-1">
+          <div className="font-semibold text-amber-100">
+            Open in Safari to install the iPhone profile
+          </div>
+          <p>
+            Chrome on iPhone downloads <code className="text-amber-100">.mobileconfig</code> as a plain file instead of opening iOS Settings. Open{" "}
+            <strong className="text-amber-100">car-buddy.anchit-tandon.com/get</strong> in <strong>Safari</strong>, then tap <strong>Install the iPhone app</strong>.
+          </p>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-3">
         <a
-          href="/install/car-buddy.mobileconfig"
+          href="/install/car-buddy.mobileconfig?v=2"
           className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/20 transition-colors"
         >
           <Download className="w-4 h-4" />

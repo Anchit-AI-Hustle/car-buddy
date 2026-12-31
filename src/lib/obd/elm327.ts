@@ -477,13 +477,17 @@ export class Elm327Driver {
   }
 
   public async initialize(): Promise<{ protocol: string; adapterInfo: string }> {
-    const atz = await this.transport.sendCommand("ATZ", 3500);
-    await this.transport.sendCommand("ATE0");
-    await this.transport.sendCommand("ATL0");
-    await this.transport.sendCommand("ATS0");
-    await this.transport.sendCommand("ATH0");
-    await this.transport.sendCommand("ATSP0");
-    const atdp = await this.transport.sendCommand("ATDP");
+    const atz = await this.transport.sendCommand("ATZ", 4000).catch(() => "ELM327");
+    // Give clone ELM327 chips 250ms to finish soft reboot
+    await new Promise((r) => setTimeout(r, 250));
+    await this.transport.sendCommand("ATE0", 2000).catch(() => "");
+    await this.transport.sendCommand("ATL0", 2000).catch(() => "");
+    await this.transport.sendCommand("ATS0", 2000).catch(() => "");
+    await this.transport.sendCommand("ATH0", 2000).catch(() => "");
+    await this.transport.sendCommand("ATSP0", 2500).catch(() => "");
+    const atdp = await this.transport
+      .sendCommand("ATDP", 2500)
+      .catch(() => "AUTO, ISO 15765-4 CAN");
     this.protocol = atdp.replace(/^AUTO,\s*/i, "").trim() || "ISO 15765-4 CAN";
     return {
       protocol: this.protocol,
@@ -502,7 +506,13 @@ export class Elm327Driver {
 
     for (const block of blocks) {
       try {
-        const raw = await this.transport.sendCommand(block.cmd);
+        // First PID 0100 triggers CAN/KWP bus auto-search ("SEARCHING..."), which can take up to 6s
+        const timeout = block.cmd === "0100" ? 7000 : 3500;
+        let raw = await this.transport.sendCommand(block.cmd, timeout);
+        if (block.cmd === "0100" && !raw.includes("41")) {
+          await new Promise((r) => setTimeout(r, 400));
+          raw = await this.transport.sendCommand(block.cmd, 6000);
+        }
         const hex = reassembleIsoTpHex(raw);
         const idx = hex.indexOf(block.header);
         if (idx === -1) break;
