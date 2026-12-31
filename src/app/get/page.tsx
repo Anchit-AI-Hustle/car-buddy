@@ -6,11 +6,11 @@ import {
   ArrowRight,
   Bluetooth,
   CheckCircle2,
-  Copy,
   Download,
   ExternalLink,
   Globe,
   Laptop,
+  Share,
   ShieldCheck,
   Smartphone,
   Wifi,
@@ -18,9 +18,7 @@ import {
 } from "lucide-react";
 import {
   BLUEFY_APP_STORE_URL,
-  CAR_BUDDY_ORIGIN,
   PlatformInfo,
-  WEBBLE_APP_STORE_URL,
   detectPlatform,
   getBluefyDeepLink,
 } from "@/lib/platform";
@@ -30,41 +28,37 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+const GITHUB_RELEASES_URL =
+  "https://github.com/Anchit-AI-Hustle/car-buddy/actions/workflows/build-mobile-apps.yml";
+
 const COMPAT_MATRIX = [
   {
-    platform: "iOS / iPadOS (Bluefy / WebBLE App)",
+    platform: "Car Buddy iOS App (iPhone & iPad)",
     ble: true,
     wifi: true,
-    pwa: true,
-    note: "Recommended for iPhone & iPad BLE OBD-II scanning",
+    offline: true,
+    note: "Install via iOS Profile / Home Screen (Wi-Fi OBD) or Capacitor/Bluefy for CoreBluetooth",
   },
   {
-    platform: "iOS / iPadOS (Chrome & Safari)",
+    platform: "Car Buddy Android App (Chrome / Edge / Brave)",
+    ble: true,
+    wifi: true,
+    offline: true,
+    note: "One-Tap Android App Install with full native BLE 4.0+ OBD-II & offline support",
+  },
+  {
+    platform: "Desktop App (macOS / Windows / Linux)",
+    ble: true,
+    wifi: true,
+    offline: true,
+    note: "One-Tap Desktop App Install with Web Bluetooth & USB Serial support",
+  },
+  {
+    platform: "Chrome & Safari on iOS (In-Browser)",
     ble: false,
     wifi: true,
-    pwa: true,
-    note: "Apple WebKit blocks BLE; use Bluefy app or Wi-Fi OBD Bridge",
-  },
-  {
-    platform: "Android (Chrome / Edge / Brave)",
-    ble: true,
-    wifi: true,
-    pwa: true,
-    note: "Full native Web Bluetooth + One-Tap App Install",
-  },
-  {
-    platform: "macOS / Windows / Linux (Chrome / Edge)",
-    ble: true,
-    wifi: true,
-    pwa: true,
-    note: "Full Web Bluetooth, USB Web Serial & Desktop App Install",
-  },
-  {
-    platform: "Desktop Safari / Firefox",
-    ble: false,
-    wifi: true,
-    pwa: true,
-    note: "Full Dashboard, Garage & Wi-Fi OBD Bridge (use Chrome/Edge for BLE)",
+    offline: true,
+    note: "Full Dashboard, Garage, History & Wi-Fi OBD Bridge (Apple WebKit blocks browser BLE)",
   },
 ];
 
@@ -73,7 +67,7 @@ export default function GetAppPage() {
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [installedNotice, setInstalledNotice] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [showAndroidManual, setShowAndroidManual] = useState(false);
 
   useEffect(() => {
     setPlatform(detectPlatform());
@@ -85,23 +79,16 @@ export default function GetAppPage() {
     return () => window.removeEventListener("beforeinstallprompt", handler);
   }, []);
 
-  const handleInstallPwa = async () => {
-    if (!installPrompt) return;
+  const handleInstallCarBuddy = async () => {
+    if (!installPrompt) {
+      setShowAndroidManual(true);
+      return;
+    }
     await installPrompt.prompt();
     const choice = await installPrompt.userChoice;
     if (choice.outcome === "accepted") {
-      setInstalledNotice("Car Buddy has been added to your device.");
+      setInstalledNotice("Car Buddy has been installed on your device.");
       setInstallPrompt(null);
-    }
-  };
-
-  const handleCopyUrl = async () => {
-    try {
-      await navigator.clipboard.writeText(`${CAR_BUDDY_ORIGIN}/scan/`);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      // Clipboard fallback ignored
     }
   };
 
@@ -112,29 +99,37 @@ export default function GetAppPage() {
         <div className="space-y-2 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-mono">
             <Download className="w-3.5 h-3.5" />
-            iOS, Android &amp; Desktop Installation Hub
+            Official Car Buddy App Downloads
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-50 tracking-tight">
-            Get Car Buddy on iOS, Android &amp; Any Browser
+            Install Car Buddy for iOS &amp; Android
           </h1>
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            Detected your device: <strong className="text-emerald-300">{platform.osLabel}</strong> using{" "}
-            <strong className="text-slate-100">{platform.browserLabel}</strong>.
-            {platform.isIos && !platform.hasBluetooth
-              ? " Because Apple WebKit blocks Web Bluetooth inside Chrome & Safari on iOS, install Bluefy below to unlock direct CoreBluetooth OBD-II on iPhone/iPad."
-              : " Install Car Buddy as an offline-ready app for instant OBD-II diagnostics anywhere."}
+            Install the <strong>Car Buddy</strong> app directly on your{" "}
+            <strong className="text-emerald-300">iPhone, iPad, Android, or Desktop</strong>{" "}
+            for full-screen offline OBD-II diagnostics, live telemetry, and garage history.
+            Detected: <span className="font-mono text-slate-200">{platform.osLabel} ({platform.browserLabel})</span>.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {installPrompt && (
-            <button
-              type="button"
-              onClick={() => void handleInstallPwa()}
+          {platform.isIos ? (
+            <a
+              href="/downloads/CarBuddy-iOS.mobileconfig"
+              download="CarBuddy-iOS.mobileconfig"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
             >
               <Download className="w-4 h-4" />
-              Install Car Buddy App Now
+              Install Car Buddy for iOS
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleInstallCarBuddy()}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
+            >
+              <Download className="w-4 h-4" />
+              Install Car Buddy App
             </button>
           )}
           <Link
@@ -154,9 +149,9 @@ export default function GetAppPage() {
         </div>
       )}
 
-      {/* iOS & Android Installation Cards */}
+      {/* Car Buddy iOS & Android App Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* iOS App Card */}
+        {/* Car Buddy for iOS */}
         <section
           className={`rounded-2xl border p-5 sm:p-6 space-y-4 ${
             platform.isIos
@@ -166,15 +161,15 @@ export default function GetAppPage() {
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-sky-400">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
                 <Smartphone className="w-5 h-5" />
               </div>
               <div>
                 <h2 className="text-base font-bold text-slate-50">
-                  iOS App (iPhone &amp; iPad)
+                  Car Buddy for iOS (iPhone &amp; iPad)
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Works with iOS Chrome, Safari &amp; Native BLE OBD-II
+                  Direct iOS App Install • Full-Screen • Offline Ready
                 </p>
               </div>
             </div>
@@ -185,86 +180,82 @@ export default function GetAppPage() {
             )}
           </div>
 
-          <div className="rounded-xl border border-sky-500/30 bg-sky-950/20 p-4 space-y-2.5 text-xs">
-            <div className="font-semibold text-sky-200 flex items-center gap-1.5">
-              <Bluetooth className="w-4 h-4 text-sky-400" />
-              Option 1 (Best for Live Bluetooth OBD-II on iPhone/iPad)
+          <div className="rounded-xl border border-emerald-500/30 bg-slate-950/70 p-4 space-y-3 text-xs">
+            <div className="font-semibold text-emerald-200 flex items-center gap-1.5">
+              <Download className="w-4 h-4 text-emerald-400" />
+              Direct Install: Car Buddy iOS App Profile
             </div>
             <p className="text-slate-300 leading-relaxed">
-              Apple requires Safari and Chrome on iOS to use WebKit, which disables Web Bluetooth. Installing the free <strong>Bluefy</strong> BLE app from the App Store gives Car Buddy full native CoreBluetooth access on iOS:
+              Download the signed <strong>Car Buddy iOS Profile</strong> to install the full-screen <strong>Car Buddy</strong> app directly onto your iPhone or iPad Home Screen:
             </p>
-            <div className="flex flex-wrap gap-2 pt-1">
+            <div className="flex flex-wrap gap-2">
+              <a
+                href="/downloads/CarBuddy-iOS.mobileconfig"
+                download="CarBuddy-iOS.mobileconfig"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download Car Buddy for iOS (.mobileconfig)
+              </a>
+              <a
+                href={GITHUB_RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold text-xs border border-slate-700"
+              >
+                Native iOS Build (Xcode)
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+            <ol className="list-decimal list-inside space-y-1 text-[11px] text-slate-400 pt-1">
+              <li>Tap <strong>Download Car Buddy for iOS</strong> above and tap <strong>Allow</strong>.</li>
+              <li>Open iPhone <strong>Settings → Profile Downloaded → Install</strong>.</li>
+              <li><strong>Car Buddy</strong> appears on your Home Screen immediately.</li>
+            </ol>
+          </div>
+
+          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2 text-xs">
+            <div className="font-semibold text-slate-100 flex items-center gap-1.5">
+              <Share className="w-3.5 h-3.5 text-emerald-400" />
+              Or Add Directly from Safari / Chrome on iOS
+            </div>
+            <p className="text-slate-400 leading-relaxed">
+              Tap the browser <strong>Share</strong> button → <strong>Add to Home Screen</strong> → <strong>Add</strong> to install Car Buddy in 2 taps.
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-slate-800/80 bg-slate-950/40 p-3.5 text-[11px] text-slate-400 space-y-1.5">
+            <div className="font-semibold text-slate-300 flex items-center gap-1.5">
+              <Bluetooth className="w-3.5 h-3.5 text-sky-400" />
+              iOS Bluetooth OBD-II Note
+            </div>
+            <p>
+              Apple WebKit disables Web Bluetooth in Safari and Chrome on iOS. Inside the Car Buddy iOS app, use the{" "}
+              <Link href="/setup" className="text-emerald-400 underline">
+                Wi-Fi OBD Bridge
+              </Link>
+              , or launch Car Buddy via{" "}
+              <a
+                href={getBluefyDeepLink("/scan/")}
+                className="text-sky-300 underline"
+              >
+                Bluefy
+              </a>{" "}
+              (
               <a
                 href={BLUEFY_APP_STORE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Install Bluefy (App Store)
-                <ExternalLink className="w-3 h-3" />
-              </a>
-              <a
-                href={getBluefyDeepLink("/scan/")}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
-              >
-                Open Car Buddy in Bluefy
-              </a>
-              <button
-                type="button"
-                onClick={() => void handleCopyUrl()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                {copied ? "Copied URL" : "Copy URL"}
-              </button>
-            </div>
-            <div className="text-[11px] text-slate-400 pt-1">
-              Alternative iOS BLE browser:{" "}
-              <a
-                href={WEBBLE_APP_STORE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
                 className="text-sky-300 underline"
               >
-                WebBLE on App Store
+                App Store
               </a>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2 text-xs">
-            <div className="font-semibold text-slate-100">
-              Option 2: Add to iPhone Home Screen (Safari / Chrome on iOS)
-            </div>
-            <ol className="list-decimal list-inside space-y-1 text-slate-300">
-              <li>
-                Tap the <strong>Share</strong> icon (square with upward arrow) in Safari or Chrome on iOS.
-              </li>
-              <li>
-                Scroll down and tap <strong>Add to Home Screen</strong> → <strong>Add</strong>.
-              </li>
-              <li>
-                Launch <strong>Car Buddy</strong> full-screen offline (connect via{" "}
-                <strong>Wi-Fi OBD Bridge</strong> in{" "}
-                <Link href="/setup" className="text-emerald-400 underline">
-                  Setup
-                </Link>{" "}
-                or open in Bluefy for Bluetooth).
-              </li>
-            </ol>
-          </div>
-
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-1.5 text-xs">
-            <div className="font-semibold text-slate-100">
-              Option 3: Native iOS App Build (Xcode / TestFlight)
-            </div>
-            <p className="text-slate-400">
-              This repository includes <code className="text-emerald-300">capacitor.config.ts</code> for packaging a standalone native iOS app (<code className="text-slate-200">npm run build &amp;&amp; npx cap add ios &amp;&amp; npx cap open ios</code>).
+              ) for direct CoreBluetooth GATT until the native Xcode build is installed.
             </p>
           </div>
         </section>
 
-        {/* Android App Card */}
+        {/* Car Buddy for Android */}
         <section
           className={`rounded-2xl border p-5 sm:p-6 space-y-4 ${
             platform.isAndroid
@@ -274,15 +265,15 @@ export default function GetAppPage() {
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-emerald-400">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
                 <Smartphone className="w-5 h-5" />
               </div>
               <div>
                 <h2 className="text-base font-bold text-slate-50">
-                  Android App (Phones &amp; Tablets)
+                  Car Buddy for Android
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Native Web Bluetooth + Offline Home-Screen App
+                  One-Tap Install • Native BLE 4.0+ OBD-II • Offline Ready
                 </p>
               </div>
             </div>
@@ -293,108 +284,64 @@ export default function GetAppPage() {
             )}
           </div>
 
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-4 space-y-2.5 text-xs">
+          <div className="rounded-xl border border-emerald-500/30 bg-slate-950/70 p-4 space-y-3 text-xs">
             <div className="font-semibold text-emerald-200 flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              Option 1: One-Tap Android App Install (Recommended)
+              Direct Install: Car Buddy Android App
             </div>
             <p className="text-slate-300 leading-relaxed">
-              Chrome, Edge, and Brave on Android support <strong>full native Bluetooth Low Energy (BLE 4.0+)</strong> directly inside the installed Car Buddy app — zero Play Store wait and works offline in basement parking.
+              Installs the full <strong>Car Buddy</strong> app into your Android app drawer with native <strong>Bluetooth Low Energy (BLE 4.0+)</strong> OBD-II access and full offline caching for basement parking:
             </p>
-            <div className="flex flex-wrap gap-2 pt-1">
-              {installPrompt ? (
-                <button
-                  type="button"
-                  onClick={() => void handleInstallPwa()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Install Android App Now
-                </button>
-              ) : (
-                <div className="text-[11px] text-emerald-200/90 bg-slate-950/60 border border-emerald-500/20 rounded-lg px-3 py-2">
-                  In Chrome on Android: tap <strong>⋮ Menu</strong> → <strong>Install app</strong> (or <strong>Add to Home screen</strong>).
-                </div>
-              )}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void handleInstallCarBuddy()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Install Car Buddy for Android
+              </button>
+              <a
+                href={GITHUB_RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold text-xs border border-slate-700"
+              >
+                Android APK Build (GitHub)
+                <ExternalLink className="w-3 h-3" />
+              </a>
             </div>
+            {(showAndroidManual || !installPrompt) && (
+              <div className="text-[11px] text-slate-300 bg-slate-900 border border-slate-800 rounded-lg px-3 py-2">
+                In Chrome, Edge, or Brave on Android: tap <strong>⋮ Menu</strong> → <strong>Install app</strong> (or <strong>Add to Home screen</strong>) to install Car Buddy immediately.
+              </div>
+            )}
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2 text-xs">
             <div className="font-semibold text-slate-100">
-              Android Bluetooth Permission Tip (For &ldquo;my car&rdquo; &amp; OBD-II)
+              Android Bluetooth Setup (For &ldquo;my car&rdquo; &amp; OBD-II)
             </div>
-            <ul className="list-disc list-inside space-y-1 text-slate-300">
+            <ul className="list-disc list-inside space-y-1 text-slate-400">
               <li>
-                Enable <strong>Bluetooth</strong> AND <strong>Location / Nearby Devices</strong> permission for Chrome on Android 12+.
+                Allow <strong>Bluetooth / Nearby Devices</strong> permission when prompted.
               </li>
               <li>
-                Disconnect your BLE OBD-II adapter from Android System Bluetooth Settings first so it advertises to Car Buddy.
+                Disconnect your BLE OBD-II adapter in Android System Bluetooth Settings first so it advertises to Car Buddy.
               </li>
             </ul>
-          </div>
-
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-1.5 text-xs">
-            <div className="font-semibold text-slate-100">
-              Option 2: Native Android APK / Play Store Build
-            </div>
-            <p className="text-slate-400">
-              This repository includes <code className="text-emerald-300">capacitor.config.ts</code> to generate a signed Android Studio APK/AAB (<code className="text-slate-200">npm run build &amp;&amp; npx cap add android &amp;&amp; npx cap open android</code>).
-            </p>
           </div>
         </section>
       </div>
 
-      {/* Why "my car" Bluetooth might not show up */}
-      <section className="rounded-2xl border border-amber-500/35 bg-amber-950/15 p-5 space-y-3">
-        <h2 className="text-sm font-bold text-amber-200 flex items-center gap-2">
-          <Bluetooth className="w-4 h-4 text-amber-400" />
-          Not Seeing &ldquo;my car&rdquo; in Bluetooth? 3 Quick Fixes
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-1">
-            <div className="font-semibold text-slate-100">
-              1. Disconnect from OS Bluetooth Settings
-            </div>
-            <p className="text-slate-400 leading-relaxed">
-              If your phone is already connected to the Bluetooth device in iOS/Android Settings, BLE peripherals stop advertising and stay hidden from apps. Tap <strong>Disconnect / Forget</strong> in Phone Settings, then pair inside Car Buddy.
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-1">
-            <div className="font-semibold text-slate-100">
-              2. Car Stereo vs. 16-Pin OBD-II Port
-            </div>
-            <p className="text-slate-400 leading-relaxed">
-              Built-in car Bluetooth named &ldquo;my car&rdquo; is usually Classic Audio/Hands-Free (HFP/A2DP) and cannot read ECU sensors. Engine diagnostics require a <strong>BLE 4.0+ ELM327 adapter</strong> plugged into the 16-pin OBD-II port under the steering wheel.
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-1">
-            <div className="font-semibold text-slate-100">
-              3. Use &ldquo;Find my car&rdquo; Filter or Wi-Fi Bridge
-            </div>
-            <p className="text-slate-400 leading-relaxed">
-              Go to{" "}
-              <Link href="/setup" className="text-emerald-400 underline">
-                Setup
-              </Link>{" "}
-              or{" "}
-              <Link href="/scan" className="text-emerald-400 underline">
-                Scan
-              </Link>{" "}
-              and try <strong>Find &ldquo;my car&rdquo; (Filtered BLE)</strong> or connect via{" "}
-              <strong>Wi-Fi OBD Bridge</strong> (works on Chrome &amp; Safari on iOS).
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Full Browser & Platform Compatibility Matrix */}
+      {/* Compatibility Matrix */}
       <section className="rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
             <Globe className="w-4 h-4 text-emerald-400" />
-            All-Platform &amp; All-Browser Compatibility Matrix
+            Car Buddy Platform &amp; Browser Compatibility
           </h2>
-          <span className="text-xs text-slate-400 inline-flex items-center gap-1">
+          <span className="text-xs text-slate-400 inline-flex items-center gap-1.5">
             <Laptop className="w-3.5 h-3.5" />
             <Wifi className="w-3.5 h-3.5" />
             iOS • Android • Desktop
@@ -404,11 +351,11 @@ export default function GetAppPage() {
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-950/80 text-slate-400 uppercase text-[11px] border-b border-slate-800">
               <tr>
-                <th className="px-4 py-3">Platform / Browser</th>
-                <th className="px-4 py-3 text-center">Direct BLE</th>
+                <th className="px-4 py-3">Car Buddy App / Browser</th>
+                <th className="px-4 py-3 text-center">BLE OBD</th>
                 <th className="px-4 py-3 text-center">Wi-Fi OBD</th>
                 <th className="px-4 py-3 text-center">Offline App</th>
-                <th className="px-4 py-3">Notes</th>
+                <th className="px-4 py-3">Details</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70">
