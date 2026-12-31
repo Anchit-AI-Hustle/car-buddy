@@ -5,8 +5,7 @@ import Link from "next/link";
 import { Download, Laptop, Smartphone } from "lucide-react";
 import { PlatformInfo, detectPlatform } from "@/lib/platform";
 
-const APK_RELEASE_URL =
-  "https://github.com/Anchit-AI-Hustle/car-buddy/releases/latest/download/car-buddy.apk";
+const APK_DOWNLOAD_URL = "/downloads/car-buddy.apk";
 const IPA_RELEASE_URL =
   "https://github.com/Anchit-AI-Hustle/car-buddy/releases/latest/download/car-buddy-ios-unsigned.ipa";
 
@@ -45,7 +44,7 @@ export default function GetAppPage() {
 
       <div>
         <a
-          href={APK_RELEASE_URL}
+          href={APK_DOWNLOAD_URL}
           download="car-buddy.apk"
           type="application/vnd.android.package-archive"
           className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/20 transition-colors"
