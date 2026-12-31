@@ -8,7 +8,6 @@ import {
   Bluetooth,
   Car,
   Cpu,
-  Download,
   Gauge,
   ScanSearch,
   Settings2,
@@ -25,7 +24,6 @@ const NAV_ITEMS = [
   { href: "/live", label: "Live", fullLabel: "Telemetry Studio", icon: Activity },
   { href: "/garage", label: "Garage", fullLabel: "Garage & History", icon: Car },
   { href: "/setup", label: "Setup", fullLabel: "Hardware & AT", icon: Settings2 },
-  { href: "/get", label: "Get App", fullLabel: "Get iOS & Android", icon: Download },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -201,7 +199,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile Bottom Tab Bar */}
       <nav className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-800 bg-slate-950/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]">
-        <div className="grid grid-cols-8 gap-0.5 px-1 py-1.5">
+        <div className="grid grid-cols-7 gap-0.5 px-1 py-1.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = isNavActive(item.href);
