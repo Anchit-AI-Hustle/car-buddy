@@ -146,10 +146,88 @@ interface WebBluetoothNavigator extends Navigator {
   };
 }
 
+interface CapacitorBleCharacteristic {
+  uuid: string;
+  properties?: {
+    write?: boolean;
+    writeWithoutResponse?: boolean;
+    notify?: boolean;
+    indicate?: boolean;
+  };
+}
+
+interface CapacitorBleService {
+  uuid: string;
+  characteristics?: CapacitorBleCharacteristic[];
+}
+
+interface CapacitorBlePlugin {
+  initialize(options?: { androidNeverForLocation?: boolean }): Promise<void>;
+  requestDevice(options?: {
+    services?: string[];
+    optionalServices?: string[];
+    namePrefix?: string;
+  }): Promise<{ deviceId: string; name?: string }>;
+  connect(options: { deviceId: string }): Promise<void>;
+  disconnect(options: { deviceId: string }): Promise<void>;
+  getServices(options: { deviceId: string }): Promise<{ services: CapacitorBleService[] }>;
+  startNotifications(options: {
+    deviceId: string;
+    service: string;
+    characteristic: string;
+  }): Promise<void>;
+  stopNotifications(options: {
+    deviceId: string;
+    service: string;
+    characteristic: string;
+  }): Promise<void>;
+  write(options: {
+    deviceId: string;
+    service: string;
+    characteristic: string;
+    value: string;
+  }): Promise<void>;
+  writeWithoutResponse?(options: {
+    deviceId: string;
+    service: string;
+    characteristic: string;
+    value: string;
+  }): Promise<void>;
+  addListener(
+    eventName: string,
+    listener: (data: { value?: string }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
+}
+
 interface PendingRequest {
   resolve: (value: string) => void;
   reject: (reason: Error) => void;
   timer: ReturnType<typeof setTimeout>;
+}
+
+function getCapacitorBle(): CapacitorBlePlugin | null {
+  if (typeof window === "undefined") return null;
+  const cap = (
+    window as unknown as {
+      Capacitor?: { Plugins?: { BluetoothLe?: CapacitorBlePlugin } };
+    }
+  ).Capacitor;
+  return cap?.Plugins?.BluetoothLe ?? null;
+}
+
+function bytesToHexString(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join(" ");
+}
+
+function hexStringToUtf8(hex: string, decoder: TextDecoder): string {
+  const clean = hex.replace(/[^0-9a-fA-F]/g, "");
+  const out = new Uint8Array(Math.floor(clean.length / 2));
+  for (let i = 0; i < out.length; i += 1) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return decoder.decode(out);
 }
 
 export class BleObdTransport implements ObdTransport {
@@ -158,6 +236,16 @@ export class BleObdTransport implements ObdTransport {
   private server: WebBluetoothGattServer | null = null;
   private txChar: WebBluetoothCharacteristic | null = null;
   private rxChar: WebBluetoothCharacteristic | null = null;
+
+  // Native Capacitor CoreBluetooth / Android BLE state
+  private capBle: CapacitorBlePlugin | null = null;
+  private capDeviceId: string | null = null;
+  private capServiceUuid: string | null = null;
+  private capTxUuid: string | null = null;
+  private capRxUuid: string | null = null;
+  private capWriteNoResp = false;
+  private capListenerRemove: (() => Promise<void>) | null = null;
+
   private adapterLabel = "BLE OBD-II Adapter";
   private rxBuffer = "";
   private activeRequest: PendingRequest | null = null;
@@ -178,6 +266,9 @@ export class BleObdTransport implements ObdTransport {
   }
 
   public isConnected(): boolean {
+    if (this.capBle && this.capDeviceId && this.capTxUuid && this.capRxUuid) {
+      return true;
+    }
     return Boolean(this.server?.connected && this.txChar && this.rxChar);
   }
 
@@ -188,10 +279,7 @@ export class BleObdTransport implements ObdTransport {
     };
   }
 
-  private readonly handleNotification = (event: Event): void => {
-    const target = event.target as unknown as WebBluetoothCharacteristic;
-    if (!target.value) return;
-    const chunk = this.decoder.decode(target.value);
+  private pushIncomingChunk(chunk: string): void {
     this.rxBuffer += chunk;
     if (this.rxBuffer.includes(">")) {
       const promptIndex = this.rxBuffer.indexOf(">");
@@ -204,6 +292,12 @@ export class BleObdTransport implements ObdTransport {
         req.resolve(completed.trim());
       }
     }
+  }
+
+  private readonly handleNotification = (event: Event): void => {
+    const target = event.target as unknown as WebBluetoothCharacteristic;
+    if (!target.value) return;
+    this.pushIncomingChunk(this.decoder.decode(target.value));
   };
 
   private readonly handleGattDisconnected = (): void => {
@@ -244,10 +338,94 @@ export class BleObdTransport implements ObdTransport {
     this.txChar = null;
     this.rxChar = null;
     this.server = null;
+    this.capDeviceId = null;
+    this.capServiceUuid = null;
+    this.capTxUuid = null;
+    this.capRxUuid = null;
     this.disconnectListeners.forEach((cb) => cb());
   }
 
+  private async connectViaCapacitor(plugin: CapacitorBlePlugin): Promise<void> {
+    this.manualDisconnect = false;
+    await plugin.initialize({ androidNeverForLocation: false });
+
+    const optionalServices = BLE_PROFILES.map((p) => p.serviceUuid);
+    const reqOpts: { optionalServices: string[]; namePrefix?: string } = {
+      optionalServices,
+    };
+    if (this.options.mode === "name_filter" && this.options.namePrefix?.trim()) {
+      reqOpts.namePrefix = this.options.namePrefix.trim();
+    }
+
+    const dev = await plugin.requestDevice(reqOpts);
+    await plugin.connect({ deviceId: dev.deviceId });
+
+    const { services } = await plugin.getServices({ deviceId: dev.deviceId });
+    let matchedSvc: string | null = null;
+    let matchedTx: string | null = null;
+    let matchedRx: string | null = null;
+    let writeNoResp = false;
+
+    for (const svc of services ?? []) {
+      let tx: CapacitorBleCharacteristic | null = null;
+      let rx: CapacitorBleCharacteristic | null = null;
+      for (const ch of svc.characteristics ?? []) {
+        if (!tx && (ch.properties?.write || ch.properties?.writeWithoutResponse)) {
+          tx = ch;
+        }
+        if (!rx && (ch.properties?.notify || ch.properties?.indicate)) {
+          rx = ch;
+        }
+      }
+      if (tx && rx) {
+        matchedSvc = svc.uuid;
+        matchedTx = tx.uuid;
+        matchedRx = rx.uuid;
+        writeNoResp = Boolean(tx.properties?.writeWithoutResponse);
+        break;
+      }
+    }
+
+    if (!matchedSvc || !matchedTx || !matchedRx) {
+      await plugin.disconnect({ deviceId: dev.deviceId }).catch(() => undefined);
+      throw new Error(
+        `Connected to "${dev.name || dev.deviceId}" via native Bluetooth, but no ELM327 GATT UART service was found. Plug a BLE 4.0+ ELM327 adapter into the 16-pin OBD-II port.`
+      );
+    }
+
+    this.capBle = plugin;
+    this.capDeviceId = dev.deviceId;
+    this.capServiceUuid = matchedSvc;
+    this.capTxUuid = matchedTx;
+    this.capRxUuid = matchedRx;
+    this.capWriteNoResp = writeNoResp;
+    this.adapterLabel = dev.name?.trim() || "Native BLE OBD-II Adapter";
+    this.rxBuffer = "";
+
+    const eventKey = `notification|${dev.deviceId}|${matchedSvc}|${matchedRx}`;
+    const handle = await plugin.addListener(eventKey, (data) => {
+      if (data?.value) {
+        this.pushIncomingChunk(hexStringToUtf8(data.value, this.decoder));
+      }
+    });
+    this.capListenerRemove = handle.remove;
+
+    await plugin.startNotifications({
+      deviceId: dev.deviceId,
+      service: matchedSvc,
+      characteristic: matchedRx,
+    });
+  }
+
   public async connect(): Promise<void> {
+    // 1. Native iOS / Android Capacitor CoreBluetooth path (works inside native .ipa / .apk!)
+    const capBle = getCapacitorBle();
+    if (capBle) {
+      await this.connectViaCapacitor(capBle);
+      return;
+    }
+
+    // 2. Standard Web Bluetooth (Android Chrome/Edge/Brave, Desktop Chrome/Edge, iOS Bluefy)
     const nav = navigator as WebBluetoothNavigator;
     if (!nav.bluetooth) {
       const ua = navigator.userAgent || "";
@@ -355,7 +533,6 @@ export class BleObdTransport implements ObdTransport {
   }
 
   private async bindCharacteristics(server: WebBluetoothGattServer): Promise<void> {
-    // 1. Try all 12 known OBD-II / BLE UART profiles first
     for (const profile of BLE_PROFILES) {
       try {
         const service = await server.getPrimaryService(profile.serviceUuid);
@@ -370,7 +547,6 @@ export class BleObdTransport implements ObdTransport {
       }
     }
 
-    // 2. Dynamic fallback: inspect every exposed primary service for any write + notify UART pair
     if (server.getPrimaryServices) {
       try {
         const allServices = await server.getPrimaryServices();
@@ -379,7 +555,7 @@ export class BleObdTransport implements ObdTransport {
             const bound = await this.tryBindService(svc);
             if (bound) return;
           } catch {
-            // Skip non-UART services (e.g. Generic Access / Battery)
+            // Skip non-UART services
           }
         }
       } catch {
@@ -398,6 +574,25 @@ export class BleObdTransport implements ObdTransport {
       clearTimeout(this.activeRequest.timer);
       this.activeRequest.reject(new Error("Disconnected by user"));
       this.activeRequest = null;
+    }
+
+    if (this.capBle && this.capDeviceId) {
+      try {
+        if (this.capServiceUuid && this.capRxUuid) {
+          await this.capBle.stopNotifications({
+            deviceId: this.capDeviceId,
+            service: this.capServiceUuid,
+            characteristic: this.capRxUuid,
+          });
+        }
+        if (this.capListenerRemove) {
+          await this.capListenerRemove();
+          this.capListenerRemove = null;
+        }
+        await this.capBle.disconnect({ deviceId: this.capDeviceId });
+      } catch {
+        // Ignore teardown errors
+      }
     }
 
     if (this.rxChar) {
@@ -433,7 +628,7 @@ export class BleObdTransport implements ObdTransport {
   }
 
   private async executeCommand(command: string, timeoutMs: number): Promise<string> {
-    if (!this.isConnected() || !this.txChar) {
+    if (!this.isConnected()) {
       throw new Error("BLE transport is not connected.");
     }
 
@@ -457,7 +652,30 @@ export class BleObdTransport implements ObdTransport {
       this.activeRequest = { resolve, reject, timer };
     });
 
-    // Resilient write for both Android Chrome and iOS Bluefy/WebBLE
+    if (this.capBle && this.capDeviceId && this.capServiceUuid && this.capTxUuid) {
+      const hexVal = bytesToHexString(payload);
+      const writeOpts = {
+        deviceId: this.capDeviceId,
+        service: this.capServiceUuid,
+        characteristic: this.capTxUuid,
+        value: hexVal,
+      };
+      if (this.capWriteNoResp && this.capBle.writeWithoutResponse) {
+        try {
+          await this.capBle.writeWithoutResponse(writeOpts);
+        } catch {
+          await this.capBle.write(writeOpts);
+        }
+      } else {
+        await this.capBle.write(writeOpts);
+      }
+      return responsePromise;
+    }
+
+    if (!this.txChar) {
+      throw new Error("BLE TX characteristic not bound.");
+    }
+
     if (
       this.txChar.properties.writeWithoutResponse &&
       this.txChar.writeValueWithoutResponse

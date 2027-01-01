@@ -125,7 +125,7 @@ export class WifiObdTransport implements ObdTransport {
       this.connected = true;
     } catch {
       throw new Error(
-        `Could not reach Wi-Fi OBD bridge at ${this.endpointUrl}. Standard Wi-Fi ELM327 dongles (192.168.0.10:35000) speak raw TCP — run "node scripts/wifi-obd-bridge.mjs" to bridge it to this browser, or connect directly via BLE 4.0+.`
+        `Could not reach Wi-Fi OBD bridge at ${this.endpointUrl}. Standard Wi-Fi ELM327 dongles (192.168.0.10:35000) speak raw TCP: run "node scripts/wifi-obd-bridge.mjs" to bridge it to this browser, or connect directly via BLE 4.0+.`
       );
     } finally {
       clearTimeout(timer);

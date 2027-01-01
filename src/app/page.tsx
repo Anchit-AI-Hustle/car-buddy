@@ -250,7 +250,7 @@ export default function CommandCenterPage() {
             </div>
             <p className="text-xs text-slate-400 mt-1">
               Plug a BLE 4.0+ ELM327 adapter (Vgate iCar Pro BLE / Veepeak BLE)
-              into your 2016 Baleno OBD-II port, turn ignition ON, and connect.
+              into your {vehicleProfile.nickname} OBD-II port, turn ignition ON, and connect.
               Zero simulated data is ever shown.
             </p>
           </div>
